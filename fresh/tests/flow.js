@@ -13,6 +13,7 @@ await p.fill('#nplate',plate);await p.waitForTimeout(300);await p.locator('[data
 const jid=await p.evaluate(()=>S.p.id);ok(!!jid,'job opened '+jid);
 const stock0=await p.evaluate(()=>JSON.stringify(DB.parts.map(x=>[x.id,x.stock])));
 await p.click('#jadd');await p.waitForTimeout(300);await p.fill('#aq','oil change');await p.waitForTimeout(300);await p.locator('[data-sv]').first().click();await p.waitForTimeout(500);
+/* 2.43.5: the oil change asks which oil */if(await p.$('#sheet [data-oil]')){await p.evaluate(()=>{const L=[...document.querySelectorAll('#sheet [data-oil]')];(L.find(b=>/✓/.test(b.textContent))||L[0]).click();});await p.waitForTimeout(500);}
 const items=await p.evaluate(id=>byId('jobs',id).items.map(i=>[i.k,i.d,i.q,i.p]),jid);ok(items.length===3,'oil recipe items '+JSON.stringify(items));
 // stages
 await p.click('#jnext');await p.waitForTimeout(300);await p.locator('[data-eta]').first().click();await p.waitForTimeout(300);
