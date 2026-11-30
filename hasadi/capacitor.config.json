@@ -1,0 +1,8 @@
+{
+  "appId": "om.hasadi.farm",
+  "appName": "حصادي",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#ffffff"
+  }
+}
