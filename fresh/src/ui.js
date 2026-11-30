@@ -82,7 +82,7 @@ const empty=(ic,t)=>`<div class="empty"><span style="font-size:2rem">${ic}</span
 /* ---------- sheets ---------- */
 function openSheet(html,bind){const isNew=!$('#sheet');let el=$('#sheet');if(!el){el=document.createElement('div');el.id='sheet';el.className='sheet';document.body.appendChild(el);}
   el._snapX=null;el.innerHTML=`<div class="pnl">${html}<button class="btn ghost" data-close>Close</button></div>`;el.onclick=e=>{if(e.target===el)sheetLeave();};
-  el.querySelector('[data-close]').onclick=sheetLeaveBtn;S.sheet=true;S.sheetBack=null;document.documentElement.classList.add('sheet-open');if(bind)bind(el);if(isNew)try{motionSheetIn(el);}catch(e){}
+  el.querySelector('[data-close]').onclick=sheetLeaveBtn;S.sheet=true;S.sheetBack=null;document.documentElement.classList.add('sheet-open');if(bind)bind(el);/* 2.43.4: a [data-go] button inside a sheet works too (closes the sheet, then opens the screen) — «Open the invoice» in Take payment did nothing */el.querySelectorAll('[data-go]').forEach(b=>{if(!b.onclick)b.onclick=()=>{const [r,id]=b.dataset.go.split(':');closeSheet();go(r,id?{id}:{});};});if(isNew)try{motionSheetIn(el);}catch(e){}
   el._touched=false;el._snap=sheetSnap(el);if(!el._lsn){el._lsn=1;['input','change','pointerdown','keydown'].forEach(ev=>el.addEventListener(ev,()=>{el._touched=true;},true));}
   try{autoListSearch(el);}catch(e){}
   if(S._forceDirty){el._snap='';el._touched=true;S._forceDirty=false;}
