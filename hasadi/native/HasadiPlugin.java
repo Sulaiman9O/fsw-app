@@ -2,6 +2,12 @@ package om.hasadi.farm;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -154,6 +160,42 @@ public class HasadiPlugin extends Plugin {
         } catch (Exception e) {
             call.reject(e.getMessage());
         }
+    }
+
+    private WebView printView;
+
+    /** Prints an HTML report through Android's print screen (print or "Save as PDF"). Works offline. */
+    @PluginMethod
+    public void printHtml(PluginCall call) {
+        final String html = call.getString("html", "");
+        final String name = call.getString("name", "hasadi-report").replaceAll("[^A-Za-z0-9._-]", "_");
+        getActivity().runOnUiThread(() -> {
+            try {
+                WebView wv = new WebView(getActivity());
+                printView = wv;
+                wv.setWebViewClient(new WebViewClient() {
+                    private boolean done = false;
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        if (done) return;
+                        done = true;
+                        view.postDelayed(() -> {
+                            try {
+                                PrintManager pm = (PrintManager) getActivity().getSystemService(Context.PRINT_SERVICE);
+                                PrintDocumentAdapter ad = view.createPrintDocumentAdapter(name);
+                                pm.print(name, ad, new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
+                                call.resolve();
+                            } catch (Exception e) {
+                                call.reject(e.getMessage());
+                            }
+                        }, 500);
+                    }
+                });
+                wv.loadDataWithBaseURL("file:///android_asset/public/", html, "text/html", "UTF-8", null);
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
     }
 
     /** Opens a web link (wa.me) in WhatsApp or the browser. */
