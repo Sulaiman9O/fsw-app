@@ -6,7 +6,7 @@ ver = open(os.path.join(H, 'VERSION')).read().strip()
 s = open(os.path.join(H, 'src', 'index.html'), encoding='utf-8').read()
 # drop Google Fonts (the app must work with no internet) and use the bundled Cairo files
 s, n = re.subn(r'<link[^>]+fonts\.(googleapis|gstatic)\.com[^>]*>\s*', '', s)
-assert n == 3, n
+assert n >= 3, n  # 3 in <head> (+ the web-only link inside the print report)
 faces = ''.join(
     f"@font-face{{font-family:Cairo;font-style:normal;font-weight:{w};font-display:block;src:url(fonts/cairo-{sub}-{w}-normal.woff2) format('woff2');unicode-range:{rng}}}\n"
     for w in (600, 700, 800, 900)
