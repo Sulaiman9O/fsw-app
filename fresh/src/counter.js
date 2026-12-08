@@ -13,14 +13,18 @@ function ctrFind(q){const n=lc(q).replace(/\s/g,'');if(n.length<2)return [];cons
   const cs=new Set(DB.customers.filter(c=>lc(c.name).includes(lc(q).trim())||(dig.length>=4&&phoneKey(c.phone).includes(dig))).map(c=>c.id));
   const last={};DB.jobs.forEach(j=>{if(!last[j.veh]||last[j.veh]<j.t)last[j.veh]=j.t;});
   return DB.vehicles.filter(v=>lc(v.plate).replace(/\s/g,'').includes(n)||lc(v.vin).includes(n)||cs.has(v.cust)||lc(carName(v)).replace(/\s/g,'').includes(n)).sort((a,b)=>(last[b.id]||0)-(last[a.id]||0)).slice(0,12).map(v=>({v,last:last[v.id]}));}
+/* 8 Dec 2026: the home search also finds customers (by name or phone, even with no car) — call / WhatsApp from the row, tap the name for his page */
+function ctrCust(q){const t=lc(q).trim();if(t.length<2)return [];const dig=/^[\s+\d()-]+$/.test(q)?phoneKey(q):'';const last={};DB.jobs.forEach(j=>{if(j.cust&&(!last[j.cust]||last[j.cust]<j.t))last[j.cust]=j.t;});
+  return DB.customers.filter(c=>!isWalk(c)&&(lc(c.name).includes(t)||(dig.length>=4&&phoneKey(c.phone).includes(dig)))).sort((a,b)=>(last[b.id]||0)-(last[a.id]||0)).slice(0,5);}
 SCREENS.counter=m=>{const C=S.ctr||(S.ctr={q:'',vid:null,km:''});if(S.p&&S.p.vid&&S.p.vid!==C.vid){C.vid=S.p.vid;C.km='';}
   const v=C.vid&&byId('vehicles',C.vid);
   if(!v){C.vid=null;
     m.innerHTML=head('Counter')+`<input class="field ctrq" id="cq" placeholder="${T_('Plate, phone or name…')}" value="${esc(C.q)}" autocomplete="off" autocorrect="off" spellcheck="false"><div id="cres"></div>
      <button class="btn ghost" id="cnew">＋ ${T_('New customer or car')}</button>`;
-    const inp=$('#cq');const draw=()=>{C.q=inp.value;const R=ctrFind(inp.value);const box=$('#cres');
-      box.innerHTML=R.length?`<div class="list">${R.map(({v,last})=>{const c=byId('customers',v.cust)||{};return `<button class="row" data-cv="${v.id}">${typeof vehThumb==='function'?vehThumb(v):''}<div><b>${esc(carName(v)||T_('Car'))} ${v.plate?`<span class="pl"><bdi>${esc(v.plate)}</bdi></span>`:''}</b><span>${esc(c.name||'')}${c.phone?' · <bdi dir="ltr">'+esc(c.phone)+'</bdi>':''}${last?' · '+T_('last visit')+' '+fmtDs(last):''}</span></div><span class="v">›</span></button>`;}).join('')}</div>`:(inp.value.trim().length>=2?`<p class="hint">${T_('Not found. Tap “New customer or car”.')}</p>`:'');
-      box.querySelectorAll('[data-cv]').forEach(b=>b.onclick=()=>{C.vid=b.dataset.cv;C.km='';render();});};
+    const inp=$('#cq');const draw=()=>{C.q=inp.value;const R=ctrFind(inp.value);const box=$('#cres');const CU=ctrCust(inp.value);
+      box.innerHTML=(CU.length?`<div class="field-l">${T_('Customers')}</div><div class="chits">${CU.map(c=>{const nv=DB.vehicles.filter(v=>v.cust===c.id).length;return `<div class="chit"><button class="chit-go" data-cu="${c.id}"><div><b>${esc(c.name)}</b><span>${c.phone?'<bdi dir="ltr">'+esc(c.phone)+'</bdi> · ':''}${nv} ${T_(nv===1?'car':'cars')}</span></div></button>${c.phone?`<a class="chit-b" href="tel:${esc(c.phone)}" aria-label="${T_('Call')}">📞</a><button class="chit-b wa" data-cwa="${c.id}" aria-label="WhatsApp">💬</button>`:''}</div>`;}).join('')}</div>${R.length?`<div class="field-l">${T_('Cars')}</div>`:''}`:'')+(R.length?`<div class="list">${R.map(({v,last})=>{const c=byId('customers',v.cust)||{};return `<button class="row" data-cv="${v.id}">${typeof vehThumb==='function'?vehThumb(v):''}<div><b>${esc(carName(v)||T_('Car'))} ${v.plate?`<span class="pl"><bdi>${esc(v.plate)}</bdi></span>`:''}</b><span>${esc(c.name||'')}${c.phone?' · <bdi dir="ltr">'+esc(c.phone)+'</bdi>':''}${last?' · '+T_('last visit')+' '+fmtDs(last):''}</span></div><span class="v">›</span></button>`;}).join('')}</div>`:(inp.value.trim().length>=2&&!CU.length?`<p class="hint">${T_('Not found. Tap “New customer or car”.')}</p>`:''));
+      box.querySelectorAll('[data-cv]').forEach(b=>b.onclick=()=>{C.vid=b.dataset.cv;C.km='';render();});
+      box.querySelectorAll('[data-cu]').forEach(b=>b.onclick=()=>go('custd',{id:b.dataset.cu}));box.querySelectorAll('[data-cwa]').forEach(b=>b.onclick=()=>{const c=byId('customers',b.dataset.cwa);if(c)shareText(c.phone,'');});};
     inp.oninput=draw;draw();setTimeout(()=>inp.focus(),60);
     $('#cnew').onclick=()=>{const q=inp.value.trim(),dig=q.replace(/\D/g,'');const isPh=dig.length>=7&&dig.length===q.replace(/[\s+]/g,'').length;
       go('newjob',{n:{phone:isPh?q:'',name:'',plate:isPh?'':q.toUpperCase(),make:'',model:'',year:'',km:'',vin:'',engine:'',est:false,custId:null,vehId:null}});};
@@ -52,7 +56,7 @@ SCREENS.counter=m=>{const C=S.ctr||(S.ctr={q:'',vid:null,km:''});if(S.p&&S.p.vid
   const wa=$('#cwa');if(wa)wa.onclick=()=>shareText(c.phone,'');};
 
 /* the job card: total + "Invoice & pay" always at the bottom, by the thumb */
-function payNow(j){const T=jobTotals(j);if(!(j.items||[]).length){toast('Add services or parts first');return;}if((j.items||[]).some(i=>i.pend)){toast('Some items have no price yet');return;}
+function payNow(j){const T=jobTotals(j);if(!(j.items||[]).length){toast('Add services or parts first');return;}if((j.items||[]).some(i=>i.pend)){toast('Some items have no price yet');return;}if(nameGate(j,()=>payNow(j)))return;
   openSheet(`<h3>🧾 ${T_('Invoice')} · ${f3(T.total)} ${esc(DB.ws.currency)}</h3><p class="hint">${T_('How is the customer paying? The invoice is made, stock is taken out and the job is closed.')}</p>
    <div class="paym">${DB.ws.pay.map(p=>`<button class="btn${isCreditM(p)?' ghost':''}" data-pm="${esc(p)}">${esc(T_(p))}</button>`).join('')}</div>
    <button class="btn ghost" id="pmlater">${T_('Invoice only, payment later')}</button>`,el=>{

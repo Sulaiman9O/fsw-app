@@ -189,3 +189,15 @@ html.ds .selbar button{font-size:var(--t-1)!important;font-weight:700!important;
 .snapshut{width:76px;height:76px;border-radius:50%;border:0;background:#fff;box-shadow:0 0 0 5px hsl(219 48% 6%) inset,0 0 0 4px rgba(255,255,255,.55);transition:transform .12s ease}
 .snapshut.on{transform:scale(.9)}
 .snapov .snaptop b,.snapov .snaptop b *,.snapov .snapx,.snapov .snapx *{color:#fff!important}.snapov .snaptop svg{stroke:currentColor}
+
+/* 3 Dec 2026: big «Open a job» on each car of the customer page */
+.ccar .btn.cjob{width:100%;margin:10px 0 8px;min-height:48px}
+/* 3 Dec 2026: a card title with no icon took only the 48px icon column (car names wrapped letter by letter) */
+html.ds .card .h>:only-child{grid-column:1/-1}
+
+/* 8 Dec 2026: customer rows in the home search (own class, not .row, which is a grid) */
+.chits{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.chit{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 8px 6px 14px}
+.chit-go{flex:1;min-width:0;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center;gap:2px;text-align:start;background:none!important;box-shadow:none!important;border:0!important;padding:6px 0;color:inherit;font:inherit;min-height:48px;cursor:pointer}
+.chit-go b,.chit-go span{display:block}.chit-go b{font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.chit-go span{color:var(--muted);font-size:.875rem}
+.chit-b{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:12px;border:1px solid var(--line);background:var(--panel2);font-size:1.2rem;text-decoration:none;color:inherit}
