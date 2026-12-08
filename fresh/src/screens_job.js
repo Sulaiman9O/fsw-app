@@ -180,6 +180,7 @@ function inspSheet(j){const I=j.insp;
 function makeInvoice(j){
   const T=jobTotals(j);if(!(j.items||[]).length){toast('Add services or parts first');return;}
   if((j.items||[]).some(i=>i.pend)){toast('Some items have no price yet');return;}
+  if(nameGate(j,()=>makeInvoice(j)))return;
   confirmSheet(`Make invoice for ${f3(T.total)} ${DB.ws.currency}?<br><small class="hint">Parts from stock will be taken out of the stock.</small>`,'Make invoice',()=>{issueInvoice(j);save();go('inv',{id:j.id});});
 }
 function issueInvoice(j){const T=jobTotals(j);
@@ -268,4 +269,18 @@ function freshJobAsk(){const j=byId('jobs',S.freshJ);if(!j||isInvoiced(j)||(j.pa
       audit('delete',(est?'Estimate':'Job')+' #'+j.no+' deleted right after opening');save();closeSheet();
       /* start clean: the counter forgets that car, so a new job begins from an empty search */
       S.ctr={q:'',vid:null,km:''};(S.hist||[]).forEach(h=>{if(h.r==='counter')h.p={};});back();toast(T_('Deleted'));};});
+  return true;}
+
+/* 8 Dec 2026 (Sulaiman): a job with a service can't be invoiced while the customer is still «Walk-in» / no name — the name is asked right there,
+   while the customer is still at the counter (8 of 10 walk-in invoices since 14 Nov had a service). Parts-only sales and re-issued invoices are not asked.
+   A phone that belongs to a customer we already know offers to put the car under that customer. */
+function nameGate(j,go2){if(j.invEdit||j.inv)return false;if(!(j.items||[]).some(i=>i.k==='labour'))return false;let c=byId('customers',j.cust);if(c&&!isWalk(c))return false;
+  const v=vehOf(j);openSheet(`<h3>👤 ${T_('Customer name')}</h3><p class="hint">${T_('Write the customer’s name before the invoice, so the service reminder reaches him and you know him next time.')}</p>
+   <input class="field" id="ngn" placeholder="${T_('Name')}" autocomplete="off"><input class="field" id="ngp" inputmode="tel" placeholder="${T_('Phone')}" value="${esc((c&&c.phone)||'')}" dir="ltr"><div id="ngm"></div>
+   <button class="btn" id="ngok" disabled>✓ ${T_('Save and continue')}</button>`,el=>{const n=el.querySelector('#ngn'),ph=el.querySelector('#ngp'),ok=el.querySelector('#ngok'),mb=el.querySelector('#ngm');
+   const known=()=>{const k=phoneKey(ph.value);if(k.length<7)return null;return DB.customers.find(x=>x.id!==(c&&c.id)&&!isWalk(x)&&phoneKey(x.phone)===k)||null;};
+   const chk=()=>{ok.disabled=n.value.trim().length<2;const kc=known();mb.innerHTML=kc?`<button class="btn ghost" id="ngk">🔗 ${T_('This is')} ${esc(kc.name)} · ${T_('put the car under him')}</button>`:'';
+     const kb=mb.querySelector('#ngk');if(kb)kb.onclick=()=>{if(v)v.cust=kc.id;j.cust=kc.id;logJ(j,'Customer → '+kc.name);save();closeSheet();render();go2();};};
+   n.oninput=chk;ph.oninput=chk;chk();setTimeout(()=>n.focus(),80);
+   ok.onclick=()=>{const nm=n.value.trim();if(nm.length<2)return;if(!c){c={id:uid('c'),t:now()};DB.customers.push(c);j.cust=c.id;if(v)v.cust=c.id;}c.name=nm;const p2=ph.value.trim();if(p2)c.phone=p2;logJ(j,'Customer name · '+nm);save();closeSheet();render();go2();};});
   return true;}

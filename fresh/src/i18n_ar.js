@@ -264,3 +264,8 @@ Object.assign(AR_DICT,{'Opened and forgotten':'مفتوحة ومنسية','No ch
 Object.assign(AR_DICT,{'No VIN found. Hold the camera closer, or try «From a photo».':'ما لقيت رقم شاصي. قرّب الكاميرا، أو جرّب «من صورة».','Could not read it in time. Try «From a photo», or type the number.':'ما قدرت أقرأه. جرّب «من صورة»، أو اكتب الرقم.'});
 
 Object.assign(AR_DICT,{'Which oil? Tap one to add':'أي زيت؟ اضغط واحد يضاف','No filter':'بدون فلتر','No oil (customer brings it)':'بدون زيت (الزبون جايبه)','Other oil…':'زيت ثاني…','Search oil':'دوّر زيت','Last time':'آخر مرة','a guess, check it':'تقدير، تأكد منه','learned for this car':'متعلَّم لهذي السيارة','not enough in stock':'المخزون ما يكفي','no filter':'بدون فلتر','no oil':'بدون زيت','Added':'انضاف','Now choose the oil':'اختار الزيت الحين'});
+
+Object.assign(AR_DICT,{'Open a job':'افتح جوب','Car saved. Open a job for it now?':'انحفظت السيارة. تفتح لها جوب الحين؟','Not now':'بعدين'});
+Object.assign(AR_DICT,{'New car':AR_DICT['New car']||'سيارة جديدة'});
+
+Object.assign(AR_DICT,{'Customer name':'اسم الزبون','Write the customer’s name before the invoice, so the service reminder reaches him and you know him next time.':'اكتب اسم الزبون قبل الفاتورة، عشان يوصله تذكير الخدمة وتعرفه المرة الجاية.','Save and continue':'احفظ وكمّل','This is':'هذا','put the car under him':'حط السيارة باسمه','Customers':AR_DICT['Customers']||'الزبائن','Cars':AR_DICT['Cars']||'السيارات','car':AR_DICT['car']||'سيارة','cars':AR_DICT['cars']||'سيارات','Name':AR_DICT['Name']||'الاسم','Phone':AR_DICT['Phone']||'الهاتف'});
