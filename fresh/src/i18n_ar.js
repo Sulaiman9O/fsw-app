@@ -269,3 +269,5 @@ Object.assign(AR_DICT,{'Open a job':'افتح جوب','Car saved. Open a job for
 Object.assign(AR_DICT,{'New car':AR_DICT['New car']||'سيارة جديدة'});
 
 Object.assign(AR_DICT,{'Customer name':'اسم الزبون','Write the customer’s name before the invoice, so the service reminder reaches him and you know him next time.':'اكتب اسم الزبون قبل الفاتورة، عشان يوصله تذكير الخدمة وتعرفه المرة الجاية.','Save and continue':'احفظ وكمّل','This is':'هذا','put the car under him':'حط السيارة باسمه','Customers':AR_DICT['Customers']||'الزبائن','Cars':AR_DICT['Cars']||'السيارات','car':AR_DICT['car']||'سيارة','cars':AR_DICT['cars']||'سيارات','Name':AR_DICT['Name']||'الاسم','Phone':AR_DICT['Phone']||'الهاتف'});
+
+Object.assign(AR_DICT,{'Combined invoice':'كشف حساب بالفواتير','Pick the invoices to put in one document.':'اختار الفواتير اللي تبغاها في ورقة وحدة.','Unpaid only':'غير المدفوعة','None':AR_DICT['None']||'ولا شي','Print / PDF':'طباعة / PDF','Invoices':AR_DICT['Invoices']||'الفواتير','Due':AR_DICT['Due']||'المستحق','due':AR_DICT['due']||'باقي','paid':AR_DICT['paid']||'مدفوعة'});
