@@ -10,6 +10,7 @@ SCREENS.home=m=>{
   <button class="srch" data-go="counter"><svg><use href="#i-list"/></svg><b>Plate, phone or name…</b></button>
   <button class="qbtn" data-go="quote"><span>💬</span><b>Quick price</b><small>Oil and services · every brand with the full price</small></button>
   <button class="bigbtn" data-go="counter"><div><b>New car in</b><span>Plate → car → services → pay</span></div><span class="plus">＋</span></button>
+  <button class="qbtn" data-go="sale"><span>🛒</span><b>${T_('Quick sale')}</b><small>${T_('Parts only · no car')}</small></button>
   ${false&&pd<pt?`<button class="setupbar" data-go="setup"><div><b>Setup · ${pd}/${pt} steps</b><span>Finish setting up your workshop</span></div><div class="ring" style="--p:${Math.round(pd/pt*100)}">${Math.round(pd/pt*100)}%</div></button>`:''}
   ${sec(`In the workshop now · ${open.length}`,open.length?'<a data-go="work">All ›</a>':'')}
   ${open.length?`<div class="list">${open.slice().sort((a,b)=>(b.t||0)-(a.t||0)).slice(0,window.innerWidth>=1100?8:4).map(carRow).join('')}</div>`:empty('🚗','No cars in the workshop. Tap <b>New car in</b> when one arrives.')}
