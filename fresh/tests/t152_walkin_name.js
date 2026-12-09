@@ -32,9 +32,15 @@ const MIME={'.html':'text/html','.js':'application/javascript','.css':'text/css'
  a=await mk({walk:1,svc:1});await W(300);await ev(id=>makeInvoice(byId('jobs',id)),a.jid);await W(400);ok(await ev(()=>!!document.querySelector('#ngn')),'«Make invoice» on the job asks too');
  /* 5: known phone → link to that customer */
  const known=await ev(()=>{const c={id:uid('c'),name:'Salim Known',phone:'+968 9555 1234',t:now()};DB.customers.push(c);save();return c.id;});
- await p.fill('#ngp','95551234');await W(200);ok(await ev(()=>/Salim Known/.test((document.querySelector('#ngk')||{}).textContent||'')),'a phone we know offers «This is Salim Known»');
- await p.click('#ngk');await W(500);ok(await ev(([j,k])=>byId('jobs',j).cust===k&&vehOf(byId('jobs',j)).cust===k,[a.jid,known]),'tapping it puts the job and car under him');
+ await p.fill('#ngp','95551234');await W(200);ok(await ev(()=>/Salim Known/.test((document.querySelector('[data-ngk]')||{}).textContent||'')),'a phone we know offers Salim Known');
+ await p.click('[data-ngk]');await W(500);ok(await ev(([j,k])=>byId('jobs',j).cust===k&&vehOf(byId('jobs',j)).cust===k,[a.jid,known]),'tapping it puts the job and car under him');
  ok(await ev(()=>/Make invoice|الفاتورة/.test((document.querySelector('#sheet')||{}).textContent||'')),'then «Make invoice» continues');await ev(()=>closeSheet());
+ /* 5b: by name too, in the gate and in «Add the customer name» */
+ a=await mk({walk:1,svc:1});await W(300);await ev(id=>makeInvoice(byId('jobs',id)),a.jid);await W(400);await p.fill('#ngn','salim kn');await W(200);
+ ok(await ev(()=>[...document.querySelectorAll('[data-ngk]')].some(b=>/Salim Known/.test(b.textContent))),'typing part of the name suggests Salim Known');await ev(()=>closeSheet());
+ await ev(id=>{go('job',{id});jobCustSheet(byId('jobs',id));},a.jid);await W(400);await p.fill('#jcn','salim');await W(200);
+ ok(await ev(()=>[...document.querySelectorAll('[data-jc]')].some(b=>/Salim Known/.test(b.textContent))),'«Add the customer name»: typing the name suggests him');
+ await p.click('[data-jc]');await W(400);ok(await ev(([j,k])=>byId('jobs',j).cust===k,[a.jid,known]),'tapping him puts the job under him');
  /* 6: home search finds customers */
  await ev(()=>{const c={id:uid('c'),name:'Zahran NoCar',phone:'99887766',t:now()};DB.customers.push(c);save();go('counter');});await W(400);
  await p.fill('#cq','zahran');await W(400);
