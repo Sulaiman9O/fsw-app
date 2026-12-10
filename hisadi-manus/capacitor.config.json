@@ -1,0 +1,9 @@
+{
+  "appId": "app.hisadi.ledger",
+  "appName": "دفتر حصادي",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#f3f6f0"
+  }
+}
