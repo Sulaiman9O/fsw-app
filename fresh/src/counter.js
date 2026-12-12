@@ -55,11 +55,12 @@ SCREENS.counter=m=>{const C=S.ctr||(S.ctr={q:'',vid:null,km:''});if(S.p&&S.p.vid
   $('#cqp').onclick=()=>{S.quote={vid:v.id,car:null,kind:'oil',vf:'auto',cv:false,q:'',km:C.km};C.km='';go('quote');};
   const wa=$('#cwa');if(wa)wa.onclick=()=>shareText(c.phone,'');};
 
-/* the job card: total + "Invoice & pay" always at the bottom, by the thumb */
+/* the job card: total + "Close & take payment" always at the bottom, by the thumb (12 Dec 2026: it said «Invoice & pay», and staff
+   thought it was only for customers who want an invoice — cars left paid but never closed, so not in profit or stock) */
 function payNow(j){const T=jobTotals(j);if(!(j.items||[]).length){toast('Add services or parts first');return;}if((j.items||[]).some(i=>i.pend)){toast('Some items have no price yet');return;}if(nameGate(j,()=>payNow(j)))return;
-  openSheet(`<h3>🧾 ${T_('Invoice')} · ${f3(T.total)} ${esc(DB.ws.currency)}</h3><p class="hint">${T_('How is the customer paying? The invoice is made, stock is taken out and the job is closed.')}</p>
+  openSheet(`<h3>✅ ${T_('Close the job')} · ${f3(T.total)} ${esc(DB.ws.currency)}</h3><p class="hint">${T_('How is the customer paying? The job is closed: it counts in sales and profit, and the parts are taken out of stock. Nothing is sent to the customer.')}</p>
    <div class="paym">${DB.ws.pay.map(p=>`<button class="btn${isCreditM(p)?' ghost':''}" data-pm="${esc(p)}">${esc(T_(p))}</button>`).join('')}</div>
-   <button class="btn ghost" id="pmlater">${T_('Invoice only, payment later')}</button>`,el=>{
+   <button class="btn ghost" id="pmlater">${T_('Close, payment later')}</button>`,el=>{
     el.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{const mth=b.dataset.pm;issueInvoice(j);const T2=jobTotals(j);
       if(isCreditM(mth)){j.credit=now();logJ(j,'On credit (to pay later) · due '+f3(T2.due));audit('pay','On credit · invoice #'+j.inv.no+' · '+f3(T2.due));}
       else if(T2.due>0){j.pays.push({m:mth,amt:T2.due,t:now(),by:S.user.name});audit('pay','Payment '+f3(T2.due)+' '+mth+' · invoice #'+j.inv.no);logJ(j,'Paid '+f3(T2.due)+' · '+mth);}
@@ -74,7 +75,7 @@ function payNow(j){const T=jobTotals(j);if(!(j.items||[]).length){toast('Add ser
   const tot=m.querySelector('.jb-r.tot');const bar=document.createElement('div');bar.className='paybar';
   /* 2.42.3: an ESTIMATE is not invoiced or paid — its bar sends the estimate (it said «Invoice & pay») */
   const est=j.stage==='estimate';
-  bar.innerHTML=`<div><small>${T_(est?'Estimate total':'Total')}</small><b>${f3(T.total)} <span>${esc(DB.ws.currency)}</span></b></div>${est?`<button class="btn okb" id="jsendest2">📄 ${T_('Estimate')}</button>`:`<button class="btn okb" id="jpay">💵 ${T_('Invoice & pay')}</button>`}`;
+  bar.innerHTML=`<div><small>${T_(est?'Estimate total':'Total')}</small><b>${f3(T.total)} <span>${esc(DB.ws.currency)}</span></b></div>${est?`<button class="btn okb" id="jsendest2">📄 ${T_('Estimate')}</button>`:`<button class="btn okb" id="jpay">✅ ${T_('Close & take payment')}</button>`}`;
   const list=tot&&tot.closest('.jb-list');(list||m).after(bar);
   if(est){bar.querySelector('#jsendest2').onclick=()=>go('estv',{id:j.id});   /* 2.42.6: opens the estimate sheet (look · print · send) */const o=m.querySelector('#jsendest');if(o)o.style.display='none';}
   else bar.querySelector('#jpay').onclick=()=>payNow(j);

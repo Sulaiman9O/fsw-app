@@ -1330,3 +1330,9 @@ html.ds .card .h>:only-child{grid-column:1/-1}
 .chit-go{flex:1;min-width:0;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center;gap:2px;text-align:start;background:none!important;box-shadow:none!important;border:0!important;padding:6px 0;color:inherit;font:inherit;min-height:48px;cursor:pointer}
 .chit-go b,.chit-go span{display:block}.chit-go b{font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.chit-go span{color:var(--muted);font-size:.875rem}
 .chit-b{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:12px;border:1px solid var(--line);background:var(--panel2);font-size:1.2rem;text-decoration:none;color:inherit}
+/* 12 Dec 2026: cars not closed (home) */
+.closebar{margin:10px 0 4px;padding:12px 14px;border-radius:14px;background:#FFF4E0;color:#5A3400;border:1.5px solid #F2A93B;display:flex;flex-direction:column;gap:6px}
+.closebar .cj-l{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:15px}
+.closebar small{font-size:13px;opacity:.85}
+.closebar .cj-e{font-size:14px;opacity:.9}
+.closebar .cj-n{min-height:44px;min-width:56px;padding:0 12px;border-radius:10px;border:1.5px solid #F2A93B;background:#fff;color:#5A3400;font-weight:700;font-size:15px}
