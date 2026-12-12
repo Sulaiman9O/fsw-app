@@ -275,3 +275,4 @@ Object.assign(AR_DICT,{'Combined invoice':'كشف حساب بالفواتير','
 Object.assign(AR_DICT,{'Parts only · no car':'قطع بس · بدون سيارة'});
 
 Object.assign(AR_DICT,{'From outside (bought or done outside)':'من برا (اشتريناها أو انعملت برا)','We paid (each)':'دفعنا بكم؟ (للحبة)','same as the price = no profit':'نفس السعر = بدون ربح','same as the price':'نفس سعر البيع'});
+Object.assign(AR_DICT,{'To change or add something, open the invoice to edit. It keeps the same number, and it is saved with the changes when you leave the job.':'عشان تغير أو تضيف شي، افتح الفاتورة للتعديل. تظل بنفس الرقم، وتنحفظ بالتعديلات لما تطلع من البطاقة.','Change what you need. The invoice is saved when you leave the job.':'عدّل اللي تبغاه. الفاتورة تنحفظ لما تطلع من البطاقة.','it is saved when you leave this page':'تنحفظ لما تطلع من هالصفحة'});
