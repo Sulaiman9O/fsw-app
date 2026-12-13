@@ -1,5 +1,5 @@
 /* Check the profit of each invoice on the REAL data, read-only, before «ارفع». Run in Google Cloud Shell:
-     cd ~ && rm -rf fsw-app && git clone -q -b mcp-profit --depth 1 https://github.com/Sulaiman9O/fsw-app && cd fsw-app/mcp && npm ci --silent && node check-profit.js 2026-12-13 60.014
+     cd ~ && rm -rf fsw-app && git clone -q -b claude/project-thread-uvxlrg --depth 1 https://github.com/Sulaiman9O/fsw-app && cd fsw-app/mcp && npm ci --silent && node check-profit.js 2026-12-13 60.014
    It reads with your own Cloud Shell sign-in (gcloud), writes nothing, and prints no customer names or phones. */
 process.env.DEV_ID_TOKEN_CMD = process.env.DEV_ID_TOKEN_CMD || 'gcloud auth print-access-token';
 const D = require('./data');
