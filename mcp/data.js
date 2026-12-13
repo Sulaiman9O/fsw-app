@@ -7,14 +7,17 @@
    screens_admin.js sumRange) and checked against the app's own numbers on the real data (test/verify.js). */
 const PROJECT = process.env.FIREBASE_PROJECT || 'fsw-workshop-7e4ab';
 const WS = process.env.SHOPFLO_WS || '1PZCbieWzOMy7J6CPNKNBmOfAHb2';
-const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
-const LISTS = ['jobs', 'customers', 'vehicles', 'parts', 'reminders', 'expenses'];
+const ROOT = process.env.FIRESTORE_ROOT || 'https://firestore.googleapis.com/v1';   /* tests point this at a fake Firestore */
+const DBNAME = `projects/${PROJECT}/databases/(default)`;
+const BASE = `${ROOT}/${DBNAME}/documents`;
+const LISTS = ['jobs', 'customers', 'vehicles', 'parts', 'reminders', 'expenses', 'services'];
 
 /* ---------- who reads: Cloud Run's own service account (read-only role) — no key file anywhere ---------- */
 let tokenFn;
 async function token() {
   if (!tokenFn) {
-    if (process.env.DEV_ID_TOKEN_CMD) {            /* local testing only: a command that prints a Firebase ID token */
+    if (process.env.FIRESTORE_ROOT) { tokenFn = async () => 'test'; }
+    else if (process.env.DEV_ID_TOKEN_CMD) {            /* local testing only: a command that prints a Firebase ID token */
       const { execSync } = require('child_process');
       let cached = null, at = 0;
       tokenFn = async () => { if (!cached || Date.now() - at > 30 * 60e3) { cached = execSync(process.env.DEV_ID_TOKEN_CMD).toString().trim(); at = Date.now(); } return cached; };
@@ -57,6 +60,23 @@ async function readList(name) {
   return out;
 }
 
+/* ---------- writing: one Firestore transaction, the same way the app's sync v3 writes (sync3.js s3Tx) ---------- */
+const recDocId = key => encodeURIComponent(key).replace(/\./g, '%2E').slice(0, 1400);   /* = app sync.js recDocId */
+const docName = (coll, key) => `${DBNAME}/documents/ws/${WS}/${coll}/${recDocId(key)}`;
+async function beginTx() { return (await post(`${BASE}:beginTransaction`, { options: { readWrite: {} } })).transaction; }
+async function txGet(names, transaction) {
+  const rows = await post(`${BASE}:batchGet`, { documents: names, transaction });
+  const out = {}; for (const r of rows) { if (r.found) { const f = r.found.fields || {}; out[r.found.name] = { v: f.v ? f.v.stringValue : null, del: !!(f.del && f.del.booleanValue) }; } else if (r.missing) out[r.missing] = null; }
+  return out;
+}
+async function txCommit(writes, transaction) { return post(`${BASE}:commit`, { writes, transaction }); }
+function writeOf(coll, key, v, dev) {
+  const fields = { k: { stringValue: key }, d: { stringValue: dev } };
+  if (v == null) fields.del = { booleanValue: true }; else fields.v = { stringValue: v };
+  return { update: { name: docName(coll, key), fields }, updateTransforms: [{ fieldPath: 't', setToServerValue: 'REQUEST_TIME' }] };
+}
+const forget = () => { DB = null; loadedAt = 0; };
+
 let DB = null, loadedAt = 0, loading = null;
 const TTL = (+process.env.CACHE_SECONDS || 60) * 1000;
 async function db() {
@@ -64,8 +84,11 @@ async function db() {
   if (!loading) loading = (async () => {
     const lists = await Promise.all(LISTS.map(readList));
     const d = {}; LISTS.forEach((n, i) => d[n] = lists[i]);
-    const ws = await getDoc(`ws/${WS}/kv/ws`);
-    try { d.ws = JSON.parse(ws.fields.v.stringValue); } catch (e) { d.ws = {}; }
+    /* the single values (settings "ws", car sizes, payment methods …) — not the long "#order:" lists */
+    const kv = await post(`${BASE}/ws/${WS}:runQuery`, { structuredQuery: { from: [{ collectionId: 'kv' }] } });
+    d.kv = {};
+    for (const x of kv) { const f = x.document && x.document.fields; if (!f || !f.k || (f.del && f.del.booleanValue)) continue; const k = f.k.stringValue; if (k.startsWith('#')) continue; try { d.kv[k] = JSON.parse(f.v.stringValue); } catch (e) { } }
+    d.ws = d.kv.ws || {};
     d.idx = {}; for (const n of ['jobs', 'customers', 'vehicles', 'parts']) { d.idx[n] = new Map(d[n].map(x => [x.id, x])); }
     DB = d; loadedAt = Date.now();
   })().finally(() => { loading = null; });
@@ -110,4 +133,4 @@ const normPlate = s => String(s || '').toUpperCase().replace(/[^A-Z0-9؀-ۿ]/g, 
 const digits = s => String(s || '').replace(/\D/g, '');
 const STAGE = { estimate: 'Estimate', new: 'New', work: 'Working', ready: 'Ready', done: 'Done' };
 
-module.exports = { db, jobTotals, isInvoiced, isCreditM, jobDue, R3, range, omanDate, omanTime, today, normPlate, digits, STAGE, OM };
+module.exports = { beginTx, txGet, txCommit, writeOf, docName, forget, db, jobTotals, isInvoiced, isCreditM, jobDue, R3, range, omanDate, omanTime, today, normPlate, digits, STAGE, OM };

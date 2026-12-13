@@ -13,10 +13,14 @@ const { mcpAuthRouter, getOAuthProtectedResourceMetadataUrl } = require('@modelc
 const { requireBearerAuth } = require('@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js');
 const { InvalidGrantError, InvalidTokenError } = require('@modelcontextprotocol/sdk/server/auth/errors.js');
 const tools = require('./tools');
+const writeTools = process.env.ENABLE_WRITE === '1' ? require('./write') : null;   /* writing is off unless ENABLE_WRITE=1 */
 
 const PASSWORD = process.env.OWNER_PASSWORD, SECRET = process.env.TOKEN_SECRET;
+/* a second, read-only password (e.g. for a brother): his Claude only gets the reading tools */
+const READ_PASSWORD = process.env.READONLY_PASSWORD || '';
 if (!PASSWORD || PASSWORD.length < 10 || !SECRET || SECRET.length < 32) { console.error('Set OWNER_PASSWORD (10+ chars) and TOKEN_SECRET (32+ chars).'); process.exit(1); }
-const SCOPE = 'shopflo.read';
+const SCOPE = 'shopflo.read', WSCOPE = 'shopflo.write';
+const scopesOf = role => role === 'owner' ? [SCOPE, WSCOPE] : [SCOPE];
 
 /* ---------- signed, self-contained tokens ---------- */
 const b64 = s => Buffer.from(s).toString('base64url');
@@ -62,17 +66,19 @@ const provider = {
     if (redirectUri && redirectUri !== o.ru) throw new InvalidGrantError('redirect_uri mismatch');
     if (usedCodes.has(code)) throw new InvalidGrantError('code already used'); usedCodes.set(code, o.exp);
     for (const [k, e] of usedCodes) if (e < Date.now()) usedCodes.delete(k);
-    return tokensFor(client.client_id, o.res);
+    return tokensFor(client.client_id, o.res, o.role);
   },
-  async exchangeRefreshToken(client, refresh) { const o = unsign(refresh, 'rt'); if (!o || o.cid !== client.client_id) throw new InvalidGrantError('bad refresh token'); return tokensFor(client.client_id, o.res); },
+  async exchangeRefreshToken(client, refresh) { const o = unsign(refresh, 'rt'); if (!o || o.cid !== client.client_id || o.pw !== pwTag(o.role) || (o.role !== 'owner' && !READ_PASSWORD)) throw new InvalidGrantError('bad refresh token'); return tokensFor(client.client_id, o.res, o.role); },
   async verifyAccessToken(token) {
-    const o = unsign(token, 'at'); if (!o) throw new InvalidTokenError('invalid or expired token');
-    return { token, clientId: o.cid, scopes: [SCOPE], expiresAt: Math.floor(o.exp / 1000), resource: o.res ? new URL(o.res) : undefined };
+    const o = unsign(token, 'at'); if (!o || o.pw !== pwTag(o.role) || (o.role !== 'owner' && !READ_PASSWORD)) throw new InvalidTokenError('invalid or expired token');
+    return { token, clientId: o.cid, scopes: scopesOf(o.role), expiresAt: Math.floor(o.exp / 1000), resource: o.res ? new URL(o.res) : undefined };
   }
 };
-function tokensFor(cid, res) {
-  const exp = Date.now() + 3600e3;
-  return { access_token: sign({ typ: 'at', cid, res, exp }), token_type: 'Bearer', expires_in: 3600, scope: SCOPE, refresh_token: sign({ typ: 'rt', cid, res, exp: Date.now() + 60 * 864e5 }) };
+const pwTag = role => crypto.createHmac('sha256', SECRET).update('pw:' + (role === 'owner' ? PASSWORD : READ_PASSWORD)).digest('base64url').slice(0, 10);
+function tokensFor(cid, res, role) {
+  role = role === 'owner' ? 'owner' : 'read'; const exp = Date.now() + 3600e3;
+  /* the role is inside the signed token; the passwords' fingerprint too, so changing a password signs that person out */
+  return { access_token: sign({ typ: 'at', cid, res, role, pw: pwTag(role), exp }), token_type: 'Bearer', expires_in: 3600, scope: scopesOf(role).join(' '), refresh_token: sign({ typ: 'rt', cid, res, role, pw: pwTag(role), exp: Date.now() + 60 * 864e5 }) };
 }
 
 /* ---------- password tries: 5 wrong per address in 15 minutes, then wait ---------- */
@@ -85,36 +91,40 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 let routes = null;
 function base(req) { return (process.env.PUBLIC_URL || ('https://' + req.get('host'))).replace(/\/$/, ''); }
-app.use((req, res, next) => {
-  if (!routes) {
-    const B = base(req), mcpUrl = new URL(B + '/mcp');
+function build(B) {
+  {
+    const mcpUrl = new URL(B + '/mcp');
     routes = express.Router();
-    routes.use(mcpAuthRouter({ provider, issuerUrl: new URL(B), resourceServerUrl: mcpUrl, scopesSupported: [SCOPE], resourceName: 'ShopFlo (read-only)' }));
+    routes.use(mcpAuthRouter({ provider, issuerUrl: new URL(B), resourceServerUrl: mcpUrl, scopesSupported: [SCOPE, WSCOPE], resourceName: 'ShopFlo' }));
     /* some clients ask the root address first */
-    routes.get('/.well-known/oauth-protected-resource', (req, res) => res.json({ resource: mcpUrl.href, authorization_servers: [new URL(B).href], scopes_supported: [SCOPE], resource_name: 'ShopFlo (read-only)' }));
+    routes.get('/.well-known/oauth-protected-resource', (req, res) => res.json({ resource: mcpUrl.href, authorization_servers: [new URL(B).href], scopes_supported: [SCOPE, WSCOPE], resource_name: 'ShopFlo' }));
     routes.post('/login', express.urlencoded({ extended: false, limit: '20kb' }), (req, res) => {
       const ip = req.ip;
       if (tooMany(ip)) return res.status(429).set('Content-Type', 'text/html; charset=utf-8').send(loginPage(req.body.req, 'محاولات كثيرة. حاول بعد 15 دقيقة.'));
       const r = unsign(req.body.req, 'req'); if (!r) return res.status(400).send('Expired. Start again from Claude.');
-      const a = crypto.createHash('sha256').update(String(req.body.password || '')).digest(), b = crypto.createHash('sha256').update(PASSWORD).digest();
-      if (!crypto.timingSafeEqual(a, b)) { tries.get(ip).push(Date.now()); return res.status(401).set('Content-Type', 'text/html; charset=utf-8').send(loginPage(req.body.req, 'كلمة السر غلط.')); }
-      const code = sign({ typ: 'code', cid: r.cid, ru: r.ru, ch: r.ch, res: r.res, exp: Date.now() + 5 * 60e3, n: crypto.randomBytes(8).toString('hex') });
+      const H = x => crypto.createHash('sha256').update(String(x)).digest(), a = H(req.body.password || '');
+      const role = crypto.timingSafeEqual(a, H(PASSWORD)) ? 'owner' : (READ_PASSWORD.length >= 10 && crypto.timingSafeEqual(a, H(READ_PASSWORD)) ? 'read' : null);
+      if (!role) { tries.get(ip).push(Date.now()); return res.status(401).set('Content-Type', 'text/html; charset=utf-8').send(loginPage(req.body.req, 'كلمة السر غلط.')); }
+      const code = sign({ typ: 'code', cid: r.cid, ru: r.ru, ch: r.ch, res: r.res, role, exp: Date.now() + 5 * 60e3, n: crypto.randomBytes(8).toString('hex') });
       const u = new URL(r.ru); u.searchParams.set('code', code); if (r.st) u.searchParams.set('state', r.st);
       res.redirect(302, u.href);
     });
     const auth = requireBearerAuth({ verifier: provider, requiredScopes: [SCOPE], resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(mcpUrl) });
     routes.post('/mcp', auth, express.json({ limit: '1mb' }), async (req, res) => {
-      const server = new McpServer({ name: 'shopflo', version: '1.0.0' }, { instructions: 'ShopFlo workshop data (Fast Service World), read-only. Money is in OMR with 3 decimals. Dates/times are Oman time. «Job» = job card; a job counts in sales only once it has an invoice.' });
-      tools.register(server);
+      const canWrite = !!(writeTools && req.auth && req.auth.scopes.includes(WSCOPE));   /* owner only; the read-only password never gets them */
+      const server = new McpServer({ name: 'shopflo', version: '1.0.0' }, { instructions: 'ShopFlo workshop data (Fast Service World).' + (canWrite ? ' Changing tools (open_job, edit_job, close_and_pay) always return a preview first: show it to the owner in simple words and call again with confirm_token ONLY after he clearly says yes.' : ' Read-only.') + ' Money is in OMR with 3 decimals. Dates/times are Oman time. «Job» = job card; a job counts in sales only once it has an invoice.' });
+      tools.register(server); if (canWrite) writeTools.register(server);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on('close', () => { transport.close(); server.close(); });
       try { await server.connect(transport); await transport.handleRequest(req, res, req.body); }
       catch (e) { console.error(e); if (!res.headersSent) res.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: 'Internal error' }, id: null }); }
     });
     routes.all('/mcp', (req, res) => res.status(405).set('Allow', 'POST').json({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed' }, id: null }));
-    routes.get('/', (req, res) => res.type('text').send('ShopFlo MCP (read-only). Add ' + B + '/mcp as a custom connector in Claude.'));
+    routes.get('/', (req, res) => res.type('text').send('ShopFlo MCP. Add ' + B + '/mcp as a custom connector in Claude.'));
   }
-  routes(req, res, next);
-});
+}
+/* the address is known at start (PUBLIC_URL); only without it is it taken from the first request */
+if (process.env.PUBLIC_URL) build(process.env.PUBLIC_URL.replace(/\/$/, ''));
+app.use((req, res, next) => { if (!routes) build(base(req)); routes(req, res, next); });
 const port = +process.env.PORT || 8080;
 app.listen(port, () => console.log('ShopFlo MCP on :' + port));
