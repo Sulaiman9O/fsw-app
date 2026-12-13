@@ -5,7 +5,8 @@
  "main": "server.js",
  "scripts": {
   "start": "node server.js",
-  "test": "node test/flow.js"
+  "test": "node test/flow.js",
+  "test:profit": "node test/profit_test.js"
  },
  "license": "UNLICENSED",
  "dependencies": {

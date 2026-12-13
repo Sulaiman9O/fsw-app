@@ -119,6 +119,36 @@ function jobTotals(j) {
 }
 const jobDue = j => isInvoiced(j) && !j.returned ? jobTotals(j).due : 0;
 
+/* ---------- profit of one card (owner only) ----------
+   The cost is the one saved ON THE LINE (it.cost): the app copies the part's cost onto the line when it makes the
+   invoice (screens_job.js issueInvoice, 2.43.4) and never changes it after, so a later price change does not move
+   an old invoice's profit. A line "has no cost" by the app's own rule (same place): a stock part or outside service,
+   not the customer's own part, sold for more than 0, with cost not above 0.
+   net_profit is exactly jobTotals().profit, so the invoices of a day add up to sales_summary's profit. */
+const NO_COST = 'تكلفة ناقصة';
+const lacksCost = it => (it.k === 'part' || it.outside) && !it.custPart && !(+it.cost > 0) && (+it.p || 0) > 0;
+function jobProfit(j) {
+  const T = jobTotals(j); let partsCost = 0, otherCost = 0; const missing = [];
+  const lines = (j.items || []).map(it => {
+    if (it.pend) return null;
+    const q = +it.q || 0, a = q * (+it.p || 0), o = it.out;
+    let unit = null, cost = 0;
+    if (it.k === 'part') { if (!it.custPart) { unit = +it.cost || 0; cost = q * unit; partsCost += cost; } }
+    else if (it.outside) { unit = +it.cost || 0; cost = q * unit; otherCost += cost; }
+    if (o && o.who) { const x = o.mode === 'pass' ? a : o.mode === 'share' ? Math.max(0, a - q * (+o.amt || 0)) : q * (+o.amt || 0); if (o.mode !== 'pass') otherCost += x; cost += x; }
+    if (lacksCost(it)) { missing.push(it.d); return { unit_cost: NO_COST, line_profit: NO_COST }; }
+    if (unit == null && !(o && o.who)) return {};   /* our own labour: no cost line */
+    return { unit_cost: unit == null ? undefined : R3(unit), line_cost: R3(cost), line_profit: R3(a - cost) };
+  });
+  partsCost = R3(partsCost); otherCost = R3(otherCost);
+  const sum = { parts_sold: T.parts, parts_cost: partsCost, parts_profit: R3(T.parts - partsCost), labour: T.labour, discount: T.disc };
+  if (otherCost) sum.outside_work_cost = otherCost;   /* work done outside the workshop, already inside "cost" */
+  if (T.passOut) sum.passed_to_others = R3(T.passOut);   /* collected for someone else, not our sale */
+  sum.net_profit = R3(T.profit);
+  if (missing.length) { sum.cost_missing = NO_COST + ': ' + missing.join('، '); sum.note = 'الربح الظاهر أعلى من الحقيقي — ' + missing.length + ' سطر بدون تكلفة محسوبة صفر مثل شاشة الفلوس'; }
+  return { lines, sum, missing: missing.length };
+}
+
 /* ---------- Oman time (UTC+4, no daylight saving) ---------- */
 const OM = 4 * 3600e3;
 const dayStart = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) - OM; };   /* 'YYYY-MM-DD' → ms at 00:00 Oman */
@@ -133,4 +163,4 @@ const normPlate = s => String(s || '').toUpperCase().replace(/[^A-Z0-9؀-ۿ]/g, 
 const digits = s => String(s || '').replace(/\D/g, '');
 const STAGE = { estimate: 'Estimate', new: 'New', work: 'Working', ready: 'Ready', done: 'Done' };
 
-module.exports = { beginTx, txGet, txCommit, writeOf, docName, forget, db, jobTotals, isInvoiced, isCreditM, jobDue, R3, range, omanDate, omanTime, today, normPlate, digits, STAGE, OM };
+module.exports = { beginTx, txGet, txCommit, writeOf, docName, forget, db, jobTotals, jobProfit, NO_COST, isInvoiced, isCreditM, jobDue, R3, range, omanDate, omanTime, today, normPlate, digits, STAGE, OM };

@@ -15,7 +15,8 @@ const out = o => ({ content: [{ type: 'text', text: JSON.stringify(o, null, 1) }
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
 
-function register(server) {
+function register(server, opts = {}) {
+  const owner = !!opts.owner;   /* cost and profit: owner sign-in only, never the read-only one */
   server.registerTool('list_jobs', {
     title: 'Job cards',
     description: 'Job cards of the workshop. stage: open (New+Working+Ready), new, working, ready, done, estimate, not_closed (Working/Ready with lines but no invoice — not counted in sales yet), all. ' +
@@ -35,24 +36,26 @@ function register(server) {
 
   server.registerTool('get_job', {
     title: 'One job card in full',
-    description: 'Everything on one job card: lines (services/parts with qty and price), discount, payments, notes and the latest history. Give job_no or invoice_no.',
+    description: 'Everything on one job card: lines (services/parts with qty and price), discount, payments, notes and the latest history. Give job_no or invoice_no.' +
+      (owner ? ' Owner: each line also has unit_cost (the cost saved on the invoice, not today\'s price) and line_profit; «profit» at the end has parts cost, parts profit, labour, discount and net_profit (= labour + parts sold − parts cost − discount − outside work). «تكلفة ناقصة» = a line with no cost recorded.' : ''),
     inputSchema: { job_no: z.number().int().optional(), invoice_no: z.number().int().optional() },
     annotations: { title: 'One job card', ...RO }
   }, async ({ job_no, invoice_no }) => {
     const d = await D.db();
     const j = d.jobs.find(x => (job_no != null && +x.no === job_no) || (invoice_no != null && x.inv && +x.inv.no === invoice_no));
     if (!j) return out({ found: false });
-    const T = D.jobTotals(j);
+    const T = D.jobTotals(j), P = owner ? D.jobProfit(j) : null;
     return out({ ...jobRow(d, j), notes: j.notes || '',
-      lines: (j.items || []).map((i, k) => ({ line: k + 1, pending_approval: !!i.pend || undefined, type: i.k === 'part' ? 'part' : 'service', name: i.d, qty: +i.q || 0, unit: i.u || '', price: money(i.p), amount: money((+i.q || 0) * (+i.p || 0)), customer_part: !!i.custPart || undefined, outside: !!i.outside || undefined })),
+      lines: (j.items || []).map((i, k) => ({ line: k + 1, pending_approval: !!i.pend || undefined, type: i.k === 'part' ? 'part' : 'service', name: i.d, qty: +i.q || 0, unit: i.u || '', price: money(i.p), amount: money((+i.q || 0) * (+i.p || 0)), customer_part: !!i.custPart || undefined, outside: !!i.outside || undefined, ...(P && P.lines[k] || {}) })),
       parts: T.parts, labour: T.labour, discount: T.disc, total: T.total,
+      profit: P ? { ...P.sum, counted: D.isInvoiced(j) ? undefined : 'not invoiced yet — not in sales' } : undefined,
       payments: (j.pays || []).map(p => ({ method: p.m, amount: money(p.amt), at: D.omanTime(p.t), refund: !!p.refund || undefined })),
       history: (j.log || []).slice(-12).map(l => D.omanTime(l[0]) + ' ' + l[1]) });
   });
 
   server.registerTool('sales_summary', {
     title: 'Sales for a day or period',
-    description: 'Totals for invoices made between from and to (Oman dates, inclusive; default today), the same numbers as the app\'s Money/Reports screens: invoices, sales, cost, profit, labour, parts, money collected by method, expenses.',
+    description: 'Totals for invoices made between from and to (Oman dates, inclusive; default today), the same numbers as the app\'s Money/Reports screens: invoices, sales, ' + (owner ? 'cost, profit, ' : '') + 'labour, parts, money collected by method, expenses.',
     inputSchema: { from: date, to: date },
     annotations: { title: 'Sales summary', ...RO }
   }, async ({ from, to }) => {
@@ -62,7 +65,7 @@ function register(server) {
     const sum = k => money(T.reduce((s, t) => s + t[k], 0));
     const byM = {}; pays.forEach(p => byM[p.m] = money((byM[p.m] || 0) + (+p.amt || 0)));
     return out({ from: from || D.today(), to: to || from || D.today(), currency: d.ws.currency || 'OMR', invoices: inv.length,
-      sales: sum('sales'), cost: sum('cost'), profit: sum('profit'), labour: sum('labour'), parts: sum('parts'),
+      sales: sum('sales'), ...(owner ? { cost: sum('cost'), profit: sum('profit'), invoices_missing_cost: inv.filter(j => D.jobProfit(j).missing).map(j => j.inv.no) } : {}), labour: sum('labour'), parts: sum('parts'),
       collected: money(pays.reduce((s, p) => s + (+p.amt || 0), 0)), collected_by_method: byM,
       expenses: money(d.expenses.filter(e => e.t >= a && e.t < b).reduce((s, e) => s + (+e.amt || 0), 0)),
       unpaid_from_these: money(inv.reduce((s, j) => s + D.jobDue(j), 0)) });
@@ -70,14 +73,18 @@ function register(server) {
 
   server.registerTool('list_invoices', {
     title: 'Invoices',
-    description: 'Invoices made between from and to (Oman dates, inclusive; default today). unpaid_only: only the ones with money still due. For all customer debts at any date use list_debts.',
+    description: 'Invoices made between from and to (Oman dates, inclusive; default today). unpaid_only: only the ones with money still due. For all customer debts at any date use list_debts.' +
+      (owner ? ' Owner: each invoice has parts_cost and net_profit; their sum = sales_summary profit for the same days.' : ''),
     inputSchema: { from: date, to: date, unpaid_only: z.boolean().default(false), limit: z.number().int().min(1).max(300).default(100) },
     annotations: { title: 'Invoices', ...RO }
   }, async ({ from, to, unpaid_only, limit }) => {
     const d = await D.db(); const [a, b] = D.range(from, to);
     let js = d.jobs.filter(j => D.isInvoiced(j) && j.inv.t >= a && j.inv.t < b); if (unpaid_only) js = js.filter(j => D.jobDue(j) > 0);
     js.sort((x, y) => x.inv.t - y.inv.t);
-    return out({ count: js.length, total: money(js.reduce((s, j) => s + D.jobTotals(j).total, 0)), currency: d.ws.currency || 'OMR', invoices: js.slice(0, limit).map(j => jobRow(d, j)) });
+    const row = j => { const r = jobRow(d, j); if (!owner) return r; const P = D.jobProfit(j).sum; return { ...r, parts_cost: P.parts_cost, net_profit: P.net_profit, cost_missing: P.cost_missing }; };
+    const o = { count: js.length, total: money(js.reduce((s, j) => s + D.jobTotals(j).total, 0)) };
+    if (owner) o.net_profit = money(js.reduce((s, j) => s + D.jobTotals(j).profit, 0));
+    return out({ ...o, currency: d.ws.currency || 'OMR', invoices: js.slice(0, limit).map(row) });
   });
 
   server.registerTool('list_debts', {
