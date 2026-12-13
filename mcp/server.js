@@ -113,7 +113,7 @@ function build(B) {
     routes.post('/mcp', auth, express.json({ limit: '1mb' }), async (req, res) => {
       const canWrite = !!(writeTools && req.auth && req.auth.scopes.includes(WSCOPE));   /* owner only; the read-only password never gets them */
       const server = new McpServer({ name: 'shopflo', version: '1.0.0' }, { instructions: 'ShopFlo workshop data (Fast Service World).' + (canWrite ? ' Changing tools (open_job, edit_job, close_and_pay) always return a preview first: show it to the owner in simple words and call again with confirm_token ONLY after he clearly says yes.' : ' Read-only.') + ' Money is in OMR with 3 decimals. Dates/times are Oman time. «Job» = job card; a job counts in sales only once it has an invoice.' });
-      tools.register(server); if (canWrite) writeTools.register(server);
+      tools.register(server, { owner: !!(req.auth && req.auth.scopes.includes(WSCOPE)) }); if (canWrite) writeTools.register(server);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on('close', () => { transport.close(); server.close(); });
       try { await server.connect(transport); await transport.handleRequest(req, res, req.body); }
