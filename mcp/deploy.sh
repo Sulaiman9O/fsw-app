@@ -19,7 +19,7 @@ else
   SECRET=$(openssl rand -base64 48 | tr -d '/+=\n')
   gcloud run deploy $SVC --source . --region $REGION --service-account $SA --allow-unauthenticated \
     --min-instances 0 --max-instances 2 --memory 512Mi --quiet \
-    --set-env-vars "^@^OWNER_PASSWORD=$PW@TOKEN_SECRET=$SECRET"
+    --set-env-vars "^~~^OWNER_PASSWORD=$PW~~TOKEN_SECRET=$SECRET"
 fi
 URL=$(gcloud run services describe $SVC --region $REGION --format='value(status.url)')
 gcloud run services update $SVC --region $REGION --update-env-vars PUBLIC_URL=$URL --quiet >/dev/null
