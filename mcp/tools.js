@@ -44,8 +44,7 @@ function register(server) {
     if (!j) return out({ found: false });
     const T = D.jobTotals(j);
     return out({ ...jobRow(d, j), notes: j.notes || '',
-      lines: (j.items || []).filter(i => !i.pend).map(i => ({ type: i.k === 'part' ? 'part' : 'service', name: i.d, qty: +i.q || 0, unit: i.u || '', price: money(i.p), amount: money((+i.q || 0) * (+i.p || 0)), customer_part: !!i.custPart || undefined, outside: !!i.outside || undefined })),
-      waiting_for_approval: (j.items || []).filter(i => i.pend).map(i => i.d),
+      lines: (j.items || []).map((i, k) => ({ line: k + 1, pending_approval: !!i.pend || undefined, type: i.k === 'part' ? 'part' : 'service', name: i.d, qty: +i.q || 0, unit: i.u || '', price: money(i.p), amount: money((+i.q || 0) * (+i.p || 0)), customer_part: !!i.custPart || undefined, outside: !!i.outside || undefined })),
       parts: T.parts, labour: T.labour, discount: T.disc, total: T.total,
       payments: (j.pays || []).map(p => ({ method: p.m, amount: money(p.amt), at: D.omanTime(p.t), refund: !!p.refund || undefined })),
       history: (j.log || []).slice(-12).map(l => D.omanTime(l[0]) + ' ' + l[1]) });
