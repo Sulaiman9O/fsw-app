@@ -59,12 +59,19 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           if [ -f failed ]; then printf '```\n%s\n```' "$(grep -v '^$' err.txt | grep -i -B2 -A12 'error\|FAILED\|What went wrong' | head -120)" > body.md; gh issue create --title "Build failed: run ${{ github.run_number }}" --body-file body.md; exit 1; fi
-      - name: Sign
+      - name: Sign (new key 2026-12-14 — key and password live only in the repo secrets FSW_KS_B64 / FSW_KS_PASS)
+        env:
+          KS_PASS: ${{ secrets.FSW_KS_PASS }}
+          KS_B64: ${{ secrets.FSW_KS_B64 }}
         run: |
+          if [ -z "$KS_PASS" ] || [ -z "$KS_B64" ]; then echo "::error::Secrets FSW_KS_B64 / FSW_KS_PASS are not set — refusing to sign"; exit 1; fi
+          echo "$KS_B64" | base64 -d > $RUNNER_TEMP/fsw.p12
           BT=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
           $BT/zipalign -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-          $BT/apksigner sign --ks keystore/fsw.keystore --ks-key-alias fsw --ks-pass pass:***REMOVED*** --key-pass pass:***REMOVED*** --out fsw.apk aligned.apk
-          $BT/apksigner verify fsw.apk
+          $BT/apksigner sign --ks $RUNNER_TEMP/fsw.p12 --ks-type PKCS12 --ks-key-alias fsw --ks-pass env:KS_PASS --key-pass env:KS_PASS --out fsw.apk aligned.apk
+          rm -f $RUNNER_TEMP/fsw.p12
+          $BT/apksigner verify --print-certs fsw.apk | grep -i "SHA-256"
+          $BT/apksigner verify --print-certs fsw.apk | grep -qi "a856d550e6154f8c8e3692f3b85289fbe3b65e240fc3cf10ebdeda05253fd276" || { echo "::error::APK is not signed with the FSW key of 2026-12-14"; exit 1; }
       - name: Release
         uses: softprops/action-gh-release@v2
         with:

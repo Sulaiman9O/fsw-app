@@ -18,3 +18,13 @@ fresh/tests/stress_report*.json
 fresh/tests/monkey_report_*.json
 .tmpks/
 hosting/trial/
+# signing keys and their passwords — never commit (key lives outside the repo + in repo secrets)
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore/
+key.properties
+keystore.properties
+*.pass.txt
+*keystore*.txt
