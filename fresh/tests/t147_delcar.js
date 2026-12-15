@@ -1,4 +1,4 @@
-/* 2.45.0: owner deletes a car added twice by mistake; refused when the car has any visit, estimate or reminder; workers never see it */
+/* 2.46.0: owner deletes a car added twice by mistake; refused when the car has any visit, estimate or reminder; workers never see it */
 const {chromium}=require('playwright');const PORT=process.env.PORT||8811;
 const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1;};
 (async()=>{const b=await chromium.launch();const p=await (await b.newContext({viewport:{width:400,height:868}})).newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('dialog',d=>d.accept().catch(()=>{}));
