@@ -10,7 +10,7 @@ const WS = process.env.SHOPFLO_WS || '1PZCbieWzOMy7J6CPNKNBmOfAHb2';
 const ROOT = process.env.FIRESTORE_ROOT || 'https://firestore.googleapis.com/v1';   /* tests point this at a fake Firestore */
 const DBNAME = `projects/${PROJECT}/databases/(default)`;
 const BASE = `${ROOT}/${DBNAME}/documents`;
-const LISTS = ['jobs', 'customers', 'vehicles', 'parts', 'reminders', 'expenses', 'services'];
+const LISTS = ['jobs', 'customers', 'vehicles', 'parts', 'reminders', 'expenses', 'services', 'vendors'];
 
 /* ---------- who reads: Cloud Run's own service account (read-only role) — no key file anywhere ---------- */
 let tokenFn;
@@ -89,7 +89,7 @@ async function db() {
     d.kv = {};
     for (const x of kv) { const f = x.document && x.document.fields; if (!f || !f.k || (f.del && f.del.booleanValue)) continue; const k = f.k.stringValue; if (k.startsWith('#')) continue; try { d.kv[k] = JSON.parse(f.v.stringValue); } catch (e) { } }
     d.ws = d.kv.ws || {};
-    d.idx = {}; for (const n of ['jobs', 'customers', 'vehicles', 'parts']) { d.idx[n] = new Map(d[n].map(x => [x.id, x])); }
+    d.idx = {}; for (const n of ['jobs', 'customers', 'vehicles', 'parts', 'vendors']) { d.idx[n] = new Map(d[n].map(x => [x.id, x])); }
     DB = d; loadedAt = Date.now();
   })().finally(() => { loading = null; });
   await loading;
