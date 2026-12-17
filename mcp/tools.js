@@ -145,6 +145,38 @@ function register(server, opts = {}) {
       note: 'ShopFlo has no separate appointments; parts with no reorder level set are never «low».' });
   });
 
+  server.registerTool('find_part', {
+    title: 'Find a part (price and stock)',
+    description: 'Look up stock parts by name, part number, other codes or shelf place (spaces, dashes and letter case don\'t matter; several words must all match). ' +
+      'Each part: sell price, stock on the shelf, unit, reorder level, the last time it was sold on an invoice.' +
+      (owner ? ' Owner: also cost (the app\'s cost for the part today — the average after receiving orders), margin per unit, and the cost from each supplier with its date.' : ''),
+    inputSchema: { query: z.string().min(2), limit: z.number().int().min(1).max(50).default(15) },
+    annotations: { title: 'Find a part', ...RO }
+  }, async ({ query, limit }) => {
+    const d = await D.db(); const nq = x => String(x || '').toLowerCase().replace(/[\s\-_.\/]+/g, '');
+    const words = query.trim().split(/\s+/).map(nq).filter(Boolean), whole = nq(query);
+    const text = p => nq([p.name, p.num, ...(p.codes || []), p.loc, p.cat].join(' '));
+    const L = d.parts.filter(p => !/DUPLICATE/i.test(p.name || '')).filter(p => { const t = text(p); return t.includes(whole) || words.every(w => t.includes(w)); });
+    const exact = p => [p.num, ...(p.codes || [])].some(c => nq(c) === whole) ? 0 : 1;
+    L.sort((a, b) => exact(a) - exact(b) || String(a.name).localeCompare(String(b.name)));
+    /* last sale: the newest invoiced line pointing at this part */
+    const last = new Map();
+    for (const j of d.jobs) { if (!D.isInvoiced(j)) continue; for (const it of j.items || []) { if (it.k !== 'part' || !it.ref) continue; const o = last.get(it.ref); if (!o || j.inv.t > o.j.inv.t) last.set(it.ref, { j, it }); } }
+    const row = p => {
+      const r = { name: p.name || '', number: p.num || '', other_codes: (p.codes || []).length ? p.codes : undefined, category: p.cat || '', stock: +p.stock || 0, unit: p.unit || '',
+        place: p.loc || undefined, sell_price: money(p.price), reorder_at: +p.reorder || undefined, fits: p.fits || undefined };
+      if (owner) {
+        const c = +p.cost || 0; r.cost = c > 0 ? money(c) : D.NO_COST; if (c > 0 && +p.price > 0) r.margin = money(p.price - c);
+        const vp = Object.entries(p.vprices || {}).map(([id, x]) => ({ supplier: (d.idx.vendors && d.idx.vendors.get(id) || {}).name || id, cost: money(x.cost), at: D.omanDate(x.t) })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+        if (vp.length) r.supplier_costs = vp;
+      }
+      const ls = last.get(p.id); if (ls) r.last_sold = { invoice_no: ls.j.inv.no, job_no: ls.j.no, at: D.omanDate(ls.j.inv.t), qty: +ls.it.q || 0, price: money(ls.it.p), ...(owner && +ls.it.cost > 0 ? { cost_on_that_invoice: money(ls.it.cost) } : {}) };
+      return r;
+    };
+    return out({ count: L.length, shown: Math.min(limit, L.length), currency: d.ws.currency || 'OMR', parts: L.slice(0, limit).map(row),
+      note: L.length ? undefined : 'No stock part matches. A part bought only for one job (not in stock) is only on that job card: use get_job.' });
+  });
+
   server.registerTool('service_reminders', {
     title: 'Service reminders due',
     description: 'Service reminders (oil change etc.) that are due — ShopFlo has no appointment book; these are the cars expected back. days_ahead: how far ahead (default 7, the app\'s list); also overdue up to 31 days, not yet sent.',
