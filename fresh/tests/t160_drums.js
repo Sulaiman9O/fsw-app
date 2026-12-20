@@ -52,5 +52,5 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1;};
  /* selling still takes litres out of the fitted drum */
  ok(await ev(()=>typeof isDrum==='function'),'ok');
  /* Arabic */
- await ev(()=>{DB.ws.lang='ar';S.user.lang='ar';go('stock',{low:1});});await W(400);await ev(id=>partSheet(byId('parts',id)),pid);await W(300);ok(/ركّبنا برميل جديد/.test(await ev(()=>document.querySelector('#sheet').innerText)),'Arabic: «ركّبنا برميل جديد»');
+ await ev(()=>{DB.ws.lang='ar';S.user.lang='ar';go('stock',{low:1});});await W(400);await ev(id=>partSheet(byId('parts',id)),pid);await W(300);ok(/تركيب برميل جديد/.test(await ev(()=>document.querySelector('#sheet').innerText)),'Arabic: «تركيب برميل جديد»');
  ok(!errs.length,'no page errors '+JSON.stringify(errs));await b.close();})();

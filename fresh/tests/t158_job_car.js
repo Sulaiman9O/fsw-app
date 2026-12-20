@@ -52,5 +52,5 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1;};
  ok(await ev(id=>{const j=byId('jobs',id);j.inv={no:999999,t:now()};save();go('job',{id});return !document.querySelector('[data-jcar]')&&jobCarMove(j,DB.vehicles[0])===false;},jid),'invoiced job: no button, move refused');
  /* Arabic */
  await ev(id=>{const j=byId('jobs',id);delete j.inv;DB.ws.lang='ar';S.user.lang='ar';save();go('job',{id});},jid);await W(400);
- await p.click('[data-jcar]').catch(()=>{});await W(300);ok(/غيّر السيارة/.test(await ev(()=>(document.querySelector('.sheet,#sheet')||{}).innerText||'')),'Arabic: «غيّر السيارة»');
+ await p.click('[data-jcar]').catch(()=>{});await W(300);ok(/تغيير السيارة/.test(await ev(()=>(document.querySelector('.sheet,#sheet')||{}).innerText||'')),'Arabic: «تغيير السيارة»');
  ok(!errs.length,'no page errors '+JSON.stringify(errs));await b.close();})();

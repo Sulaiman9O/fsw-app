@@ -35,5 +35,5 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1;};
  /* complete job: no line */
  ok(await ev(id=>{const j=byId('jobs',id),v=vehOf(j);v.plate='12345 A';j.km=100000;v.ph=['x'];save();render();return !document.querySelector('.jmiss');},jid),'all filled → no «Missing:» line');
  /* Arabic */
- await ev(id=>{const j=byId('jobs',id);vehOf(j).plate='';DB.ws.lang='ar';S.user.lang='ar';save();go('job',{id});},jid);await W(400);ok(/ناقص:/.test(await ev(()=>(document.querySelector('.jmiss')||{}).innerText||'')),'Arabic: «ناقص:»');
+ await ev(id=>{const j=byId('jobs',id);vehOf(j).plate='';DB.ws.lang='ar';S.user.lang='ar';save();go('job',{id});},jid);await W(400);ok(/بيانات ناقصة:/.test(await ev(()=>(document.querySelector('.jmiss')||{}).innerText||'')),'Arabic: «بيانات ناقصة:»');
  ok(!errs.length,'no page errors '+JSON.stringify(errs));await b.close();})();

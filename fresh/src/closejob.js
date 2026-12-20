@@ -13,7 +13,7 @@ function notClosed(){const late=new Date().getHours()>=closeRemH(),day0=new Date
 function closeBanner(){const {cars,empty}=notClosed();if(!cars.length&&!empty.length)return '';
   const chip=j=>`<button class="cj-n" data-cj="${j.id}"><bdi dir="ltr">#${j.no}</bdi></button>`;
   const ar=(DB.ws.lang||'en')==='ar',n=cars.length;
-  const t1=ar?(n===1?'سيارة وحدة ما انقفلت':n===2?'سيارتين ما انقفلوا':n+' سيارات ما انقفلت'):(n===1?'1 car not closed':n+' cars not closed');
+  const t1=ar?(n===1?'سيارة واحدة لم يُقفل أمر عملها':n===2?'سيارتان لم يُقفل أمر عملهما':n+' سيارات لم تُقفل أوامر عملها'):(n===1?'1 car not closed':n+' cars not closed');
   return `<div class="closebar" role="alert">${n?`<div class="cj-l"><b>⚠️ ${t1}:</b> ${cars.map(chip).join(' ')}</div><small>${T_('Close each one with «Close & take payment», even if the customer does not want an invoice.')}</small>`:''}
     ${empty.length?`<div class="cj-l cj-e"><b>${T_('Empty open jobs')}:</b> ${empty.map(chip).join(' ')}</div>`:''}</div>`;}
 (function(){const H=SCREENS.home;SCREENS.home=m=>{H(m);const b=closeBanner();if(!b)return;const at=m.querySelector('.srch');

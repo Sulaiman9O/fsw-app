@@ -46,8 +46,8 @@ const MIME={'.html':'text/html','.js':'application/javascript','.css':'text/css'
  await ev(()=>go('settings'));await W(300);ok(await ev(()=>!!document.querySelector('#scrh')&&document.querySelector('#scrh').value==='19'),'settings: reminder hour, 19 by default');
  /* Arabic */
  await ev(()=>{DB.ws.lang='ar';S.user.lang='ar';DB.ws.closeRemH=0;});
- await ev(id=>go('job',{id}),A.id);await W(300);ok(/إقفال واستلام الفلوس/.test(await ev(()=>(document.querySelector('#jpay')||{}).textContent||'')),'Arabic: «إقفال واستلام الفلوس»');
- await p.click('#jpay');await W(300);ok(/إقفال، الدفع بعدين/.test(await ev(()=>(document.querySelector('#pmlater')||{}).textContent||'')),'Arabic: «إقفال، الدفع بعدين»');await ev(()=>closeSheet());
- await ev(()=>go('home'));await W(300);t=await txt();ok(/(سيارتين|سيارات|سيارة وحدة) ما انقفل/.test(t),'Arabic home reminder');
+ await ev(id=>go('job',{id}),A.id);await W(300);ok(/إقفال واستلام المبلغ/.test(await ev(()=>(document.querySelector('#jpay')||{}).textContent||'')),'Arabic: «إقفال واستلام المبلغ»');
+ await p.click('#jpay');await W(300);ok(/إقفال، والدفع لاحقاً/.test(await ev(()=>(document.querySelector('#pmlater')||{}).textContent||'')),'Arabic: «إقفال، والدفع لاحقاً»');await ev(()=>closeSheet());
+ await ev(()=>go('home'));await W(300);t=await txt();ok(/(سيارتان|سيارات|سيارة واحدة) لم/.test(t),'Arabic home reminder');
  await p.setViewportSize({width:411,height:843});await W(200);await p.screenshot({path:'/tmp/t157_home_ar.png'});
  ok(errs.length===0,'no page errors '+JSON.stringify(errs.slice(0,3)));await b.close();})();
