@@ -12,11 +12,17 @@ function ctrPreview(v,fill){const t={id:'_ctr',veh:v.id,cust:v.cust,items:[],log
 function ctrFind(q){const n=lc(q).replace(/\s/g,'');if(n.length<2)return [];const dig=/^[\s+\d()-]+$/.test(q)?phoneKey(q):q.replace(/\D/g,'');/* +968 9… or 00968… finds 9… */
   const cs=new Set(DB.customers.filter(c=>lc(c.name).includes(lc(q).trim())||(dig.length>=4&&phoneKey(c.phone).includes(dig))).map(c=>c.id));
   const last={};DB.jobs.forEach(j=>{if(!last[j.veh]||last[j.veh]<j.t)last[j.veh]=j.t;});
-  return DB.vehicles.filter(v=>lc(v.plate).replace(/\s/g,'').includes(n)||lc(v.vin).includes(n)||cs.has(v.cust)||lc(carName(v)).replace(/\s/g,'').includes(n)).sort((a,b)=>(last[b.id]||0)-(last[a.id]||0)).slice(0,12).map(v=>({v,last:last[v.id]}));}
+  const dupGone=v=>realCar(v)!==v;   /* the empty duplicate is not listed beside the real car */
+  return DB.vehicles.filter(v=>!dupGone(v)).filter(v=>lc(v.plate).replace(/\s/g,'').includes(n)||lc(v.vin).includes(n)||cs.has(v.cust)||lc(carName(v)).replace(/\s/g,'').includes(n)).sort((a,b)=>(last[b.id]||0)-(last[a.id]||0)).slice(0,12).map(v=>({v,last:last[v.id]}));}
 /* 8 Dec 2026: the home search also finds customers (by name or phone, even with no car) — call / WhatsApp from the row, tap the name for his page */
 function ctrCust(q){const t=lc(q).trim();if(t.length<2)return [];const dig=/^[\s+\d()-]+$/.test(q)?phoneKey(q):'';const last={};DB.jobs.forEach(j=>{if(j.cust&&(!last[j.cust]||last[j.cust]<j.t))last[j.cust]=j.t;});
   return DB.customers.filter(c=>!isWalk(c)&&(lc(c.name).includes(t)||(dig.length>=4&&phoneKey(c.phone).includes(dig)))).sort((a,b)=>(last[b.id]||0)-(last[a.id]||0)).slice(0,5);}
+/* 2.45.0 (20 Dec 2026, Lexus 67199): an old duplicate of a car (same plate, no customer, no visits) stands for the real one,
+   so History never lands on an empty customer list; History opens this car's visits straight away */
+const plateK=x=>String(x||'').replace(/\s+/g,'').toUpperCase();
+function realCar(v){if(!v||v.cust||!plateK(v.plate)||DB.jobs.some(j=>j.veh===v.id))return v;return DB.vehicles.find(x=>x!==v&&x.cust&&plateK(x.plate)===plateK(v.plate))||v;}
 SCREENS.counter=m=>{const C=S.ctr||(S.ctr={q:'',vid:null,km:''});if(S.p&&S.p.vid&&S.p.vid!==C.vid){C.vid=S.p.vid;C.km='';}
+  {const v0=C.vid&&byId('vehicles',C.vid),rv=realCar(v0);if(rv&&rv!==v0)C.vid=rv.id;}
   const v=C.vid&&byId('vehicles',C.vid);
   if(!v){C.vid=null;
     m.innerHTML=head('Counter')+`<input class="field ctrq" id="cq" placeholder="${T_('Plate, phone or name…')}" value="${esc(C.q)}" autocomplete="off" autocorrect="off" spellcheck="false"><div id="cres"></div>
@@ -43,7 +49,7 @@ SCREENS.counter=m=>{const C=S.ctr||(S.ctr={q:'',vid:null,km:''});if(S.p&&S.p.vid
    ${rep?`<button class="ctra${oj?'':' main'}" id="crep"><span class="ic">🔁</span><div><b>${T_('Same as last visit')}</b><small>${fmtDs(lv.t)} · ${esc(sum(rep))}</small></div><em>${f3(jobTotals(rep).total)}</em></button>`:''}
    ${oil?`<button class="ctra${oj||rep?'':' main'}" id="coil"><span class="ic">🛢</span><div><b>${T_('Oil change')}</b><small>${esc(sum(oil))}</small>${guess?`<small class="gw">⚠️ ${T_('Litres are a guess, check them')}</small>`:''}</div><em>${f3(jobTotals(oil).total)}</em></button>`:''}
    <div class="two"><button class="btn ghost" id="cadd">＋ ${T_('Other work')}</button><button class="btn ghost" id="cqp">💬 ${T_('Other brands')}</button></div>
-   <div class="two"><button class="btn ghost" data-go="custd:${v.cust}">📋 ${T_('History')}</button>${c.phone?`<button class="btn ghost" id="cwa">WhatsApp</button>`:'<span></span>'}</div>`;
+   <div class="two">${v.cust?`<button class="btn ghost" id="chist">📋 ${T_('History')}</button>`:'<span></span>'}${c.phone?`<button class="btn ghost" id="cwa">WhatsApp</button>`:'<span></span>'}</div>`;
   $('#cchg').onclick=()=>{C.vid=null;C.q='';render();};
   const km=$('#ckm');km.oninput=()=>{C.km=km.value;};
   const start=fill=>estGuard(v,()=>{const j=newJobFor(v,C.km);if(fill)fill(j);save();C.km='';go('job',{id:j.id});S.hist=(S.hist||[]).filter(h=>h.r!=='counter');});
@@ -53,13 +59,15 @@ SCREENS.counter=m=>{const C=S.ctr||(S.ctr={q:'',vid:null,km:''});if(S.p&&S.p.vid
   const o2=$('#coil');if(o2)o2.onclick=()=>start(j=>{applyOilRecipe(j,(DB.ws.rxMode)||'usual');});
   $('#cadd').onclick=()=>start(j=>{setTimeout(()=>addItemSheet(j),120);});
   $('#cqp').onclick=()=>{S.quote={vid:v.id,car:null,kind:'oil',vf:'auto',cv:false,q:'',km:C.km};C.km='';go('quote');};
-  const wa=$('#cwa');if(wa)wa.onclick=()=>shareText(c.phone,'');};
+  const wa=$('#cwa');if(wa)wa.onclick=()=>shareText(c.phone,'');
+  const ch=$('#chist');if(ch)ch.onclick=()=>go('custd',{id:v.cust,tab:'visits',veh:v.id});};
 
-/* the job card: total + "Invoice & pay" always at the bottom, by the thumb */
+/* the job card: total + "Close & take payment" always at the bottom, by the thumb (12 Dec 2026: it said «Invoice & pay», and staff
+   thought it was only for customers who want an invoice — cars left paid but never closed, so not in profit or stock) */
 function payNow(j){const T=jobTotals(j);if(!(j.items||[]).length){toast('Add services or parts first');return;}if((j.items||[]).some(i=>i.pend)){toast('Some items have no price yet');return;}if(nameGate(j,()=>payNow(j)))return;
-  openSheet(`<h3>🧾 ${T_('Invoice')} · ${f3(T.total)} ${esc(DB.ws.currency)}</h3><p class="hint">${T_('How is the customer paying? The invoice is made, stock is taken out and the job is closed.')}</p>
+  openSheet(`<h3>✅ ${T_('Close the job')} · ${f3(T.total)} ${esc(DB.ws.currency)}</h3><p class="hint">${T_('How is the customer paying? The job is closed: it counts in sales and profit, and the parts are taken out of stock. Nothing is sent to the customer.')}</p>
    <div class="paym">${DB.ws.pay.map(p=>`<button class="btn${isCreditM(p)?' ghost':''}" data-pm="${esc(p)}">${esc(T_(p))}</button>`).join('')}</div>
-   <button class="btn ghost" id="pmlater">${T_('Invoice only, payment later')}</button>`,el=>{
+   <button class="btn ghost" id="pmlater">${T_('Close, payment later')}</button>`,el=>{
     el.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{const mth=b.dataset.pm;issueInvoice(j);const T2=jobTotals(j);
       if(isCreditM(mth)){j.credit=now();logJ(j,'On credit (to pay later) · due '+f3(T2.due));audit('pay','On credit · invoice #'+j.inv.no+' · '+f3(T2.due));}
       else if(T2.due>0){j.pays.push({m:mth,amt:T2.due,t:now(),by:S.user.name});audit('pay','Payment '+f3(T2.due)+' '+mth+' · invoice #'+j.inv.no);logJ(j,'Paid '+f3(T2.due)+' · '+mth);}
@@ -74,7 +82,7 @@ function payNow(j){const T=jobTotals(j);if(!(j.items||[]).length){toast('Add ser
   const tot=m.querySelector('.jb-r.tot');const bar=document.createElement('div');bar.className='paybar';
   /* 2.42.3: an ESTIMATE is not invoiced or paid — its bar sends the estimate (it said «Invoice & pay») */
   const est=j.stage==='estimate';
-  bar.innerHTML=`<div><small>${T_(est?'Estimate total':'Total')}</small><b>${f3(T.total)} <span>${esc(DB.ws.currency)}</span></b></div>${est?`<button class="btn okb" id="jsendest2">📄 ${T_('Estimate')}</button>`:`<button class="btn okb" id="jpay">💵 ${T_('Invoice & pay')}</button>`}`;
+  bar.innerHTML=`<div><small>${T_(est?'Estimate total':'Total')}</small><b>${f3(T.total)} <span>${esc(DB.ws.currency)}</span></b></div>${est?`<button class="btn okb" id="jsendest2">📄 ${T_('Estimate')}</button>`:`<button class="btn okb" id="jpay">✅ ${T_('Close & take payment')}</button>`}`;
   const list=tot&&tot.closest('.jb-list');(list||m).after(bar);
   if(est){bar.querySelector('#jsendest2').onclick=()=>go('estv',{id:j.id});   /* 2.42.6: opens the estimate sheet (look · print · send) */const o=m.querySelector('#jsendest');if(o)o.style.display='none';}
   else bar.querySelector('#jpay').onclick=()=>payNow(j);

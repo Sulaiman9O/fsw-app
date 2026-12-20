@@ -71,7 +71,7 @@ function searchPick(title,items,cb,top){const L=items.map(x=>Object.assign({},x,
       box.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{closeSheet();cb(b.dataset.sp);});};
     q.oninput=draw;draw();const tb=el.querySelector('#sptop');if(tb)tb.onclick=()=>{closeSheet();top.fn();};setTimeout(()=>{try{q.focus();}catch(e){}},150);});}
 function newPo(vendor,items){const mx=(DB.pos.length?Math.max(...DB.pos.map(x=>+x.no||0)):0)+1;DB.ws.nextPo=Math.max(+DB.ws.nextPo||0,mx);const p={id:uid('o'),no:DB.ws.nextPo++,vendor,items:items||[],status:'open',t:now(),by:S.user.name};DB.pos.push(p);save();return p;}
-function newPoFromLow(){if(!DB.vendors.length){toast('Add a supplier first');go('vendors');return;}const it=lowParts().map(p=>({part:p.id,q:Math.max(1,Math.round(((+p.reorder||0)*2-(+p.stock||0)))),cost:+p.cost||0}));const p=newPo(DB.vendors[0].id,it);go('po',{id:p.id});}
+function newPoFromLow(){if(!DB.vendors.length){toast('Add a supplier first');go('vendors');return;}const it=lowParts().filter(p=>!(isDrum(p)&&(+p.store||0)>0)).map(p=>isDrum(p)?{part:p.id,q:1,cost:Math.round((+p.cost||0)*(+p.drumL)*1000)/1000}:({part:p.id,q:Math.max(1,Math.round(((+p.reorder||0)*2-(+p.stock||0)))),cost:+p.cost||0}));if(!it.length){toast(T_('Bring a drum from the store'));return;}const p=newPo(DB.vendors[0].id,it);go('po',{id:p.id});}
 /* order page: remember how it was when opened, so back can ask "save?" and "don't save" puts it back */
 const poState=p=>JSON.stringify({v:p.vendor,i:p.items});
 function poLeave(){const s=S.poSnap;if(!s||S.r!=='po')return false;const p=byId('pos',s.id);if(!p||p.status!=='open'){S.poSnap=null;return false;}if(poState(p)===s.s){S.poSnap=null;return false;}

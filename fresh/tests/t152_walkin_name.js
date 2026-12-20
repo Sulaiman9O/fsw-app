@@ -25,7 +25,7 @@ const MIME={'.html':'text/html','.js':'application/javascript','.css':'text/css'
  ok(await ev(()=>!!document.querySelector('#sheet [data-pm]')),'then the payment sheet opens as usual');
  await ev(()=>document.querySelector('#sheet [data-pm]').click());await W(500);ok(await ev(id=>!!byId('jobs',id).inv,a.jid),'and the invoice is made');
  /* 2: parts only → not asked */
- a=await mk({walk:1,part:1});await W(300);await ev(id=>payNow(byId('jobs',id)),a.jid);await W(400);ok(await ev(()=>!document.querySelector('#ngn')&&!!document.querySelector('#sheet [data-pm]')),'walk-in buying parts only: not asked');await ev(()=>closeSheet());
+ a=await mk({walk:1,part:1});await W(300);await ev(id=>payNow(byId('jobs',id)),a.jid);await W(400);ok(await ev(()=>!document.querySelector('#ngn')&&!!document.querySelector('#ckany')),'walk-in buying parts only: name not required, 2.45.0 reminder shown');await p.click('#ckany');await W(300);ok(await ev(()=>!!document.querySelector('#sheet [data-pm]')),'… «Close anyway» → payment');await ev(()=>closeSheet());
  /* 3: named → not asked */
  a=await mk({svc:1});await W(300);await ev(id=>payNow(byId('jobs',id)),a.jid);await W(400);ok(await ev(()=>!document.querySelector('#ngn')),'named customer: not asked');await ev(()=>closeSheet());
  /* 4: job screen «Make invoice» path too */

@@ -33,7 +33,7 @@ function findByCode(c){c=(c||'').trim();return DB.parts.find(p=>p.num&&p.num.tri
 const PCAT_IC={'Engine oil':'🛢','Oil filters':'🧴','Air filters':'💨','Cabin filters':'🌬','Gearbox oil':'⚙️','Gearbox filters':'⚙️','Differential oil':'⚙️','Coolant':'❄️','Brake fluid':'🛑','Brake pads':'🛑','Spark plugs':'🔥','Batteries':'🔋','Bulbs':'💡','Belts':'➰','Gaskets':'⭕','Additives':'🧪','Cleaners':'🧽','Other':'📦'};
 const pcatIc=c=>PCAT_IC[c]||'📦';
 const canAdj=()=>can.del();
-const stState=p=>{const s=+p.stock||0,r=+p.reorder||0;return s<=0?'out':(r>0&&s<=r)?'low':'ok';};
+const stState=p=>{if(isDrum(p))return (+p.stock||0)<=0?'out':drumLow(p)?'low':'ok';const s=+p.stock||0,r=+p.reorder||0;return s<=0?'out':(r>0&&s<=r)?'low':'ok';};
 let SOLD=null;
 function soldCounts(){const k=DB.jobs.length+'|'+DB.parts.length;if(SOLD&&SOLD.k===k)return SOLD.m;const m={},cut=now()-180*864e5;
   DB.jobs.forEach(j=>{if(j.stage==='estimate'||j.returned||(j.t||0)<cut)return;(j.items||[]).forEach(i=>{if(i.k!=='part')return;const p=typeof partOfItem==='function'?partOfItem(i):(i.ref&&byId('parts',i.ref));if(p)m[p.id]=(m[p.id]||0)+(+i.q||1);});});
@@ -112,6 +112,7 @@ function partSheet(p,onSaved,forceNew,draft,opts){opts=opts||{};const DR=!!opts.
    <div class="in2"><label class="field-l">Selling price<input class="field" id="ppr" inputmode="decimal" value="${w.price?f3(w.price):''}"></label>${can.cost()?`<label class="field-l">Cost (owner only)<input class="field" id="pco" inputmode="decimal" value="${w.cost?f3(w.cost):''}"></label>`:'<span></span>'}</div>
    ${sx('markup')&&can.cost()?'<div id="psug"></div>':''}
    <div class="in2">${isNew?`<p class="hint" style="align-self:center;margin:0">📥 ${T_('Stock goes in when it arrives: order → ✓ Received, or 📥 Received stock.')}</p>`:`<div class="field-l">${T_('In stock')}<div class="stkro"><b>${+w.stock||0} ${w.unit==='L'?'L':unitS(w)||'pc'}</b><small>${T_('Changes only by receiving, selling or the stock count')}</small></div></div>`}<label class="field-l">Reorder at<input class="field" id="pro" inputmode="decimal" value="${w.reorder||''}"></label></div><label class="field-l" id="ppkw" ${LIQ_CATS.includes(w.cat)?'':'hidden'}>Litres in one can (if sold by the can)<input class="field" id="ppk" inputmode="decimal" placeholder="${packL(Object.assign({},w,{packL:0,unit:'pc'}))||''}" value="${+w.packL||''}"></label>
+   ${drumFields(Object.assign({},w,{id:isNew?null:p.id}))}
    ${!isNew&&!DR?`<button class="btn ghost" id="prcv">📥 Received stock</button>`:''}
    <details class="pmore"${draft?' open':''}><summary>More details</summary>
    ${sx('loc')?`<label class="field-l">📍 Shelf place<input class="field" id="ploc" placeholder="e.g. Shelf A3 · Drawer 2" value="${esc(w.loc||'')}"></label>`:''}
@@ -132,7 +133,7 @@ function partSheet(p,onSaved,forceNew,draft,opts){opts=opts||{};const DR=!!opts.
    const aa=el.querySelector('#paltadd');if(aa)aa.onchange=()=>{if(aa.value&&!w.alts.includes(aa.value))w.alts.push(aa.value);aa.value='';drawAlt();};
    const drawVp=()=>{const b=el.querySelector('#pvp');if(!b)return;const best=bestVendor(w);b.innerHTML=Object.entries(w.vprices).filter(([v])=>byId('vendors',v)).sort((a,c)=>a[1].cost-c[1].cost).map(([v,x])=>`<div class="row"><div><b>${esc(byId('vendors',v).name)}${best&&best.v===v?' <span class="tg tgr">cheapest</span>':''}</b><span>${fmtD(x.t)}</span></div><span class="v">${f3(x.cost)}</span><button class="lnk" data-vx="${v}">✕</button></div>`).join('')||'<p class="hint">Fills in by itself when you receive orders.</p>';b.querySelectorAll('[data-vx]').forEach(x=>x.onclick=()=>{delete w.vprices[x.dataset.vx];drawVp();});};drawVp();
    const vo=el.querySelector('#pvok');if(vo)vo.onclick=()=>{const c=num($('#pvc').value);if(!c)return;w.vprices[$('#pvv').value]={cost:c,t:now()};$('#pvc').value='';drawVp();};
-   const rc=el.querySelector('#prcv');if(rc)rc.onclick=()=>receiveSheet(p);
+   const rc=el.querySelector('#prcv');if(rc)rc.onclick=()=>receiveSheet(p);drumBind(el,p);
    el.querySelector('#pok').onclick=()=>{const n=$('#pn').value.trim();if(!n){toast('Type a name');return;}if(!$('#pcat').value){toast(T_('Choose the category'));try{$('#pcat').focus();}catch(e){}return;}{const pc=el.querySelector('#pvc'),pv=el.querySelector('#pvv');if(pc&&pv&&num(pc.value)>0)w.vprices[pv.value]={cost:num(pc.value),t:now()};}const nm=$('#pnum').value.trim();
      const dup=DB.parts.find(x=>x!==p&&(x.name.toLowerCase()===n.toLowerCase()||(nm&&x.num===nm)));if(dup){partDupSheet(dup,isNew,onSaved);return;}
      let t=p;if(isNew){t={id:uid('p'),t:now(),stock:0};if(!DR)DB.parts.push(t);}
@@ -141,7 +142,7 @@ function partSheet(p,onSaved,forceNew,draft,opts){opts=opts||{};const DR=!!opts.
      Object.assign(t,{grade:$('#pcat').value==='Engine oil'?grade:t.grade,name:n,num:nm,cat:$('#pcat').value,unit,price:num($('#ppr').value),reorder:num($('#pro').value)});const pk=$('#ppk');if(pk){const n2=num(pk.value);if(n2>0)t.packL=n2;else delete t.packL;}const co=$('#pco');if(co)t.cost=num(co.value);
      const g=id=>{const e=el.querySelector(id);return e?e.value.trim():undefined;};if(g('#ploc')!==undefined)t.loc=g('#ploc');if(g('#pfit')!==undefined)t.fits=g('#pfit');
      if(el.querySelector('#palt')&&DR){t.alts=w.alts.slice();}else if(el.querySelector('#palt')){const old=t.alts||[];t.alts=w.alts;old.filter(i=>!w.alts.includes(i)).forEach(i=>{const x=byId('parts',i);if(x)x.alts=(x.alts||[]).filter(y=>y!==t.id);});w.alts.forEach(i=>{const x=byId('parts',i);if(x){x.alts=x.alts||[];if(!x.alts.includes(t.id))x.alts.push(t.id);}});}
-     if(el.querySelector('#pvp'))t.vprices=w.vprices;
+     if(el.querySelector('#pvp'))t.vprices=w.vprices;drumRead(el,t);
      if(!DR&&Math.abs(ns-os)>0.0001){mv(t,ns-os,isNew?'Opening stock':'Changed by hand');if(!isNew)audit('stock','Stock of '+t.name+' changed by hand: '+os+' → '+ns);}
      save();closeSheet();if(onSaved)onSaved(t);else render();};
    const d=el.querySelector('#pdel');if(d)d.onclick=()=>{const inPo=DB.pos.filter(o=>o.status!=='received'&&o.items.some(i=>i.part===p.id&&!(+i.rec>0)));
@@ -184,7 +185,8 @@ SCREENS.stocktools=m=>{if(!can.settings()){go('stock');return;}DB.ws.sxOff=DB.ws
     openSheet(`<h3>New prices · ${L.length}</h3><div class="list">${L.map(p=>`<label class="lrow tgl2"><span class="lname"><div><b>${esc(p.name)}</b><span>${f3(p.price||0)} → <b>${f3(suggestPrice(p))}</b></span></div></span><input type="checkbox" data-np="${p.id}" checked></label>`).join('')}</div><button class="btn" id="npok">Apply</button>`,el=>el.querySelector('#npok').onclick=()=>{el.querySelectorAll('[data-np]:checked').forEach(c=>{const p=byId('parts',c.dataset.np);p.price=suggestPrice(p);});save();closeSheet();toast('Prices updated');});};};
 /* receive a supplier order (all or part) */
 function receivePo(p){const v=byId('vendors',p.vendor)||{};const left=p.items.map(i=>({i,rest:r2(i.q-(+i.rec||0))})).filter(x=>x.rest>0);
-  const apply=got=>{const changed=[];got.forEach(([i,q,c])=>{if(!q)return;const pt=poPartReal(i,p);if(!pt){i.rec=i.q;i.gone=1;return;}const na=c?avgCost(pt,q,c):0;mv(pt,q,'Supplier order #'+p.no+(v.name?' · '+v.name:''),p.id);i.rec=r2((+i.rec||0)+q);
+  const apply=got=>{const changed=[];got.forEach(([i,q,c])=>{if(!q)return;const pt=poPartReal(i,p);if(!pt){i.rec=i.q;i.gone=1;return;}if(isDrum(pt)){drumReceive(pt,q,c);i.rec=r2((+i.rec||0)+q);if(c){i.cost=c;if(p.vendor){pt.vprices=pt.vprices||{};pt.vprices[p.vendor]={cost:c,t:now()};}}return;}   /* 2.45.0: drums go to the store */
+    const na=c?avgCost(pt,q,c):0;mv(pt,q,'Supplier order #'+p.no+(v.name?' · '+v.name:''),p.id);i.rec=r2((+i.rec||0)+q);
       if(c){const oc=+pt.cost||0;if(Math.abs(na-oc)>0.0005){changed.push(pt);audit('price','Cost of '+pt.name+': '+f3(oc)+' → '+f3(na)+' (average · order #'+p.no+' at '+f3(c)+')');}pt.cost=na;i.cost=c;}if(c&&p.vendor){pt.vprices=pt.vprices||{};pt.vprices[p.vendor]={cost:c,t:now()};}});
     p.items.forEach(i=>{if(!byId('parts',i.part)&&!i.np){i.rec=i.q;i.gone=1;}});p.status=p.items.every(i=>(+i.rec||0)>=i.q-0.0001)?'received':'partial';p.rt=now();save();
     const sug=sx('markup')?changed.filter(pt=>suggestPrice(pt)&&Math.abs(suggestPrice(pt)-(+pt.price||0))>0.0005):[];
