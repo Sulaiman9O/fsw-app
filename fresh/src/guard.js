@@ -39,4 +39,4 @@ function njDraftClear(){S.njDraft=null;try{localStorage.removeItem(NJ_KEY);}catc
     if(njHas(N)){njDraftSet(N);const h=m.querySelector('.nh-head');if(h&&!m.querySelector('#nclr')){const b=document.createElement('button');b.className='lnk';b.id='nclr';b.textContent=T_('Clear');b.onclick=()=>{njDraftClear();S.p.n=null;render();};h.appendChild(b);}}
     return r;};
 })();
-Object.assign(AR_DICT,{'as a service':'كخدمة','as a part':'كقطعة','Type the quantity':'اكتب الكمية','Type the price':'اكتب السعر','Marked ready':'صارت جاهزة','Clear':'امسح','Nothing found.':'ما لقينا شي.'});
+Object.assign(AR_DICT,{'as a service':'كخدمة','as a part':'كقطعة','Type the quantity':'اكتب الكمية','Type the price':'اكتب السعر','Marked ready':'أصبحت جاهزة','Clear':'امسح','Nothing found.':'لم يُعثر على شيء.'});

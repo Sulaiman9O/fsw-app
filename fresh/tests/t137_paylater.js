@@ -19,7 +19,7 @@ const W=t=>new Promise(r=>setTimeout(r,t));
  ok(!/Not paid yet ·|ما انسدد بعد ·/.test(home),tag+'still in the workshop → shown there (not twice)');
  ok(!(await p.$(`[data-pj="${jid}"]`)),tag+'still in the workshop: no 💵 on its row (pay from the job page)');
  await ev(id=>{const j=byId('jobs',id);j.stage='done';save();render();},jid);await W(300);
- ok(/Not paid yet|ما انسدد بعد/.test(await p.textContent('#main'))&&(await p.$$(`[data-pj="${jid}"]`)).length===1,tag+'car left the workshop → Home «Not paid yet» section with it');
+ ok(/Not paid yet|لم يُسدَّد بعد/.test(await p.textContent('#main'))&&(await p.$$(`[data-pj="${jid}"]`)).length===1,tag+'car left the workshop → Home «Not paid yet» section with it');
  const pj=await p.$(`[data-pj="${jid}"]`);
  await ev(()=>go('work'));await W(300);ok(!(await p.$('[data-pj]')),tag+'Work list: no 💵 buttons');await ev(()=>go('home'));await W(300);
  /* 💵 opens the payment sheet, not the job */
@@ -45,15 +45,15 @@ const W=t=>new Promise(r=>setTimeout(r,t));
  /* job page bar → pay the rest cash → paid, job closed, section gone */
  await ev(id=>go('job',{id}),jid);await W(400);await p.click('#jtake');await W(300);await p.click('#jpm [data-m="Cash"]');await p.click('#jpok');await W(400);
  ok(await ev(id=>{const j=byId('jobs',id);return jobDue(j)===0&&j.stage==='done';},jid),tag+'rest paid cash → nothing due, job done');ok(!(await p.$('#jtake')),tag+'bar gone');
- await ev(()=>go('home'));await W(300);ok(!(await p.$(`[data-pj="${jid}"]`))&&!/Not paid yet|ما انسدد بعد/.test(await p.textContent('#main')),tag+'Home section gone');
+ await ev(()=>go('home'));await W(300);ok(!(await p.$(`[data-pj="${jid}"]`))&&!/Not paid yet|لم يُسدَّد بعد/.test(await p.textContent('#main')),tag+'Home section gone');
  /* debts and the counter warning: no 💵 there any more (one place less) */
  await ev(()=>go('debts'));await W(300);ok(!(await p.$('[data-dpay]')),tag+'Debts: no 💵 button');
  /* a payment saved by mistake: owner presses and holds it on the invoice → asks → cancelled, due again, logged */
  await ev(id=>go('inv',{id}),jid);await W(400);const rows=await p.$$('[data-pyi]');ok(rows.length>=2,tag+'invoice lists the payments ('+rows.length+')');
- ok(/press and hold|ضغطة طويلة/i.test(await p.textContent('#main')),tag+'owner sees the hint how to cancel');
+ ok(/press and hold|مطولاً/i.test(await p.textContent('#main')),tag+'owner sees the hint how to cancel');
  const n0=await ev(id=>byId('jobs',id).pays.length,jid);const last=rows[rows.length-1];await last.evaluate(e=>e.scrollIntoView({block:'center'}));await W(200);const bb=await last.boundingBox();
  await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);await p.mouse.down();await W(900);await p.mouse.up();await W(300);
- ok(/Cancel this payment|تلغي هالدفعة/.test(await p.textContent('#sheet')),tag+'hold → asks first');
+ ok(/Cancel this payment|إلغاء هذه الدفعة/.test(await p.textContent('#sheet')),tag+'hold → asks first');
  await ev(()=>back());await W(300);ok(await ev(([id,n])=>byId('jobs',id).pays.length===n,[jid,n0]),tag+'back → nothing cancelled');
  await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);await p.mouse.down();await W(900);await p.mouse.up();await W(300);await p.click('#cfy');await W(400);
  const after=await ev(id=>{const j=byId('jobs',id);return {n:j.pays.length,due:jobDue(j),st:j.stage,log:JSON.stringify(j.log||[]).includes('Payment cancelled'),aud:DB.audit.slice(-3).some(a=>/Payment cancelled/.test(a.d))};},jid);
@@ -61,12 +61,12 @@ const W=t=>new Promise(r=>setTimeout(r,t));
  await ev(()=>go('home'));await W(300);ok(!!(await p.$(`[data-pj="${jid}"]`)),tag+'shows again under «Not paid yet»');
  /* a worker: no hint, hold does nothing */
  await ev(()=>{window.__r=S.user.role;S.user.role='worker';});await ev(id=>go('inv',{id}),jid);await W(400);
- ok(!/press and hold|ضغطة طويلة/i.test(await p.textContent('#main')),tag+'worker: no cancel hint');
+ ok(!/press and hold|مطولاً/i.test(await p.textContent('#main')),tag+'worker: no cancel hint');
  const r2=await p.$('[data-pyi]');if(r2){await r2.evaluate(e=>e.scrollIntoView({block:'center'}));await W(200);const b2=await r2.boundingBox();await p.mouse.move(b2.x+b2.width/2,b2.y+b2.height/2);await p.mouse.down();await W(900);await p.mouse.up();await W(300);}
- ok(!/Cancel this payment|تلغي هالدفعة/.test(await ev(()=>(document.querySelector('#sheet')||{}).textContent||'')),tag+'worker: hold does not cancel');await ev(()=>{S.user.role=window.__r;closeSheet();});
+ ok(!/Cancel this payment|إلغاء هذه الدفعة/.test(await ev(()=>(document.querySelector('#sheet')||{}).textContent||'')),tag+'worker: hold does not cancel');await ev(()=>{S.user.role=window.__r;closeSheet();});
  /* rights: someone who cannot invoice nor see money → no 💵 anywhere */
  await ev(()=>{window.__ci=can.invoice;window.__cm=can.money;can.invoice=()=>false;can.money=()=>false;go('home');});await W(300);
- ok(!(await p.$('[data-pj]'))&&!/Not paid yet|ما انسدد بعد/.test(await p.textContent('#main')),tag+'no rights → no pay buttons, no section');await ev(()=>{can.invoice=window.__ci;can.money=window.__cm;});
+ ok(!(await p.$('[data-pj]'))&&!/Not paid yet|لم يُسدَّد بعد/.test(await p.textContent('#main')),tag+'no rights → no pay buttons, no section');await ev(()=>{can.invoice=window.__ci;can.money=window.__cm;});
  /* sizes */
  await ev(()=>go('home'));await W(300);const bad=await ev(()=>{const o=[];document.querySelectorAll('#main .car, #main .car *').forEach(e=>{if(!e.offsetParent)return;const r=e.getBoundingClientRect();if(r.right>innerWidth+1)o.push(e.className);});return o;});ok(bad.length===0,tag+'nothing off the screen');
  if(lang==='ar'){ok(/استلام دفعة|دفع/.test(await p.textContent('#main')),tag+'Arabic button');}

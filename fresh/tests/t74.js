@@ -12,5 +12,5 @@ const {chromium}=require('playwright');const fs=require('fs');
  await p.fill('#pcq',ids[4].slice(0,8));await p.waitForTimeout(400);await p.click(`[data-pc="${ids[3]}"]`);await p.waitForTimeout(400);
  const r=await p.evaluate(([jid,,vid])=>[byId('jobs',jid).cust,byId('vehicles',vid).cust],ids);ok(r[0]===ids[3]&&r[1]===ids[1],'job customer changed, car stays with owner');
  /* customer page: no merge button; merge inside edit */
- await p.evaluate(id=>go('custd',{id}),ids[1]);await p.waitForTimeout(400);ok(!(await p.$('#cmg2')),'no merge button on page');await p.click('#cedit');await p.waitForTimeout(300);ok(!!(await p.$('text=ادمجهم')),'merge inside edit');
+ await p.evaluate(id=>go('custd',{id}),ids[1]);await p.waitForTimeout(400);ok(!(await p.$('#cmg2')),'no merge button on page');await p.click('#cedit');await p.waitForTimeout(300);ok(!!(await p.$('text=ادمج السجلين')),'merge inside edit');
  console.log('errors',errs);await b.close();})();

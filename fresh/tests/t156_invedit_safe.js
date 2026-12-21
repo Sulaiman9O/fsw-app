@@ -42,5 +42,5 @@ const MIME={'.html':'text/html','.js':'application/javascript','.css':'text/css'
  /* … but an old one (no phone mark, untouched for an hour) is saved */
  await ev(id=>{const j=byId('jobs',id);j.invEdit={no:j.invEdit.no,t:j.invEdit.t,edited:1};(j.log=j.log||[]).forEach(l=>l[0]=Math.min(l[0],now()-3600e3));save();},st.id);await ev(()=>go('home'));await W(300);
  r=await J();ok(r.inv===st.no&&!r.ie,'a forgotten edit from before this version is saved again');
- await ev(()=>{DB.ws.lang='ar';S.user.lang='ar';});await open();ok(/تنحفظ/.test(await ev(()=>document.querySelector('#main').innerText)),'Arabic banner');await ev(()=>go('home'));
+ await ev(()=>{DB.ws.lang='ar';S.user.lang='ar';});await open();ok(/تُحفظ/.test(await ev(()=>document.querySelector('#main').innerText)),'Arabic banner');await ev(()=>go('home'));
  ok(errs.length===0,'no page errors '+JSON.stringify(errs.slice(0,3)));await b.close();})();

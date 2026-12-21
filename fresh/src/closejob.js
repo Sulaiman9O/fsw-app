@@ -1,0 +1,25 @@
+/* ---------- 12 Dec 2026: no car leaves without its job closed ----------
+   Sales, profit, debts and stock count a job only once it is closed (invoiced). Staff thought the blue button was only for
+   customers who want an invoice, so paid cars were left «Ready»/«Working» (#1206, #1207, #1212).
+   Home banner for everyone: from 7 pm (Settings → Reminders, default 19) every Working/Ready job with items and not closed;
+   at any hour, a car still Ready from an earlier day. Empty open jobs older than a day are named apart. Estimates never. */
+const closeRemH=()=>{const h=DB.ws.closeRemH;return h==null||h===''||isNaN(+h)?19:+h;};
+function notClosed(){const late=new Date().getHours()>=closeRemH(),day0=new Date(new Date().setHours(0,0,0,0)).getTime();
+  const lastIn=j=>Math.max(+j.t||0,...(j.log||[]).filter(l=>l&&/ready|جاهز/i.test(String(l[1]))).map(l=>+l[0]||0));
+  const open=DB.jobs.filter(j=>(j.stage==='work'||j.stage==='ready')&&!isInvoiced(j)&&!j.invEdit&&(j.items||[]).length);
+  const cars=open.filter(j=>late||(j.stage==='ready'&&lastIn(j)<day0)).sort((a,b)=>(+a.no||0)-(+b.no||0));
+  const empty=DB.jobs.filter(j=>['new','work','ready'].includes(j.stage)&&!isInvoiced(j)&&!(j.items||[]).length&&Date.now()-(+j.t||0)>864e5).sort((a,b)=>(+a.no||0)-(+b.no||0));
+  return {cars,empty};}
+function closeBanner(){const {cars,empty}=notClosed();if(!cars.length&&!empty.length)return '';
+  const chip=j=>`<button class="cj-n" data-cj="${j.id}"><bdi dir="ltr">#${j.no}</bdi></button>`;
+  const ar=(DB.ws.lang||'en')==='ar',n=cars.length;
+  const t1=ar?(n===1?'سيارة واحدة لم يُقفل أمر عملها':n===2?'سيارتان لم يُقفل أمر عملهما':n+' سيارات لم تُقفل أوامر عملها'):(n===1?'1 car not closed':n+' cars not closed');
+  return `<div class="closebar" role="alert">${n?`<div class="cj-l"><b>⚠️ ${t1}:</b> ${cars.map(chip).join(' ')}</div><small>${T_('Close each one with «Close & take payment», even if the customer does not want an invoice.')}</small>`:''}
+    ${empty.length?`<div class="cj-l cj-e"><b>${T_('Empty open jobs')}:</b> ${empty.map(chip).join(' ')}</div>`:''}</div>`;}
+(function(){const H=SCREENS.home;SCREENS.home=m=>{H(m);const b=closeBanner();if(!b)return;const at=m.querySelector('.srch');
+  if(at)at.insertAdjacentHTML('afterend',b);else m.insertAdjacentHTML('afterbegin',b);
+  m.querySelectorAll('[data-cj]').forEach(x=>x.onclick=e=>{e.stopPropagation();go('job',{id:x.dataset.cj});});};})();
+/* Settings → Reminders: from what hour */
+(function(){const ST=SCREENS.settings;if(!ST)return;SCREENS.settings=m=>{ST(m);const k=m.querySelector('#srk');if(!k||!can.money||!can.money())return;const row=k.closest('.in2');if(!row)return;
+  row.insertAdjacentHTML('afterend',`<label class="field-l">${T_('Cars not closed · remind from (hour, 0–23)')}<input class="field" id="scrh" inputmode="numeric" value="${closeRemH()}"></label>`);
+  const sv=m.querySelector('#ssave');if(sv){const o=sv.onclick;sv.onclick=e=>{const v=parseInt($('#scrh').value);DB.ws.closeRemH=isNaN(v)?19:Math.min(23,Math.max(0,v));if(o)o.call(sv,e);};}};})();

@@ -6,7 +6,7 @@ SCREENS.job=m=>{
   const v=vehOf(j),c=custOf(j),T=jobTotals(j),[sl,sc]=STAGE[j.stage];const nx=NEXT[j.stage];
   const stages=['new','work','ready','done'];const si=stages.indexOf(j.stage);
   m.innerHTML=head((j.stage==='estimate'?'Estimate':'Job')+' <bdi dir="ltr">#'+j.no+'</bdi>',`<span class="tag" style="background:${sc};color:#000">${sl}</span>`)+`
-  <div class="card"><div class="h"><b>${esc(carName(v)||'Car')} ${v.plate?`<span class="pl">${esc(v.plate)}</span>`:''}</b><button class="lnk" data-go="custd:${c.id}">${esc(c.name||'')} ›</button></div>
+  <div class="card"><div class="h">${!isInvoiced(j)&&!j.invEdit?'<button class="jcar" data-jcar>':'<b>'}${esc(carName(v)||'Car')} ${v.plate?`<span class="pl">${esc(v.plate)}</span>`:''}${!isInvoiced(j)&&!j.invEdit?' <em>✎</em></button>':'</b>'}<button class="lnk" data-go="custd:${c.id}">${esc(c.name||'')} ›</button></div>
    <span class="sub">${v.engine?'⚙️ <bdi data-notr>'+esc(engShort(v.engine))+'</bdi><br>':''}${c.phone?'<bdi dir="ltr">'+esc(c.phone)+'</bdi> · ':''}<button class="kmchip" data-kmj>🛣 ${j.km?'<bdi>'+kmf(j.km)+'</bdi> '+odoU(v):T_('Add km')} ✎</button> · <bdi data-notr>${langPref()==='ar'?'فُتح '+dayH12(j.t)+' بواسطة '+esc(j.by)+(j.eta&&j.stage==='work'?' · جاهزة ~'+h12(j.eta):''):'opened '+dayH12(j.t)+' by '+esc(j.by)+(j.eta&&j.stage==='work'?' · ready ~'+h12(j.eta):'')}</bdi></span></div>
   ${j.stage!=='estimate'?`<div class="jb-steps">${stages.map((s,i)=>`<div class="${i<=si?'on':''}" style="--sc:${STAGE[s][1]}"><i></i><span>${STAGE[s][0]}</span></div>`).join('')}</div>`:''}
   ${nx?`<button class="btn okb" id="jnext">${nx[1]}</button>`:''}
@@ -21,7 +21,7 @@ SCREENS.job=m=>{
   ${j.insp?`<button class="row" id="jinsp"><div><b>${esc(j.insp.name)}</b><span>${Object.keys(j.insp.r||{}).length}/${j.insp.items.length} checked</span></div><span class="v">Open ›</span></button>`:`<button class="btn ghost sm" id="jinsp">＋ Start an inspection</button>`}
   ${(j.ph||[]).length?`<div class="lbl">📎 ${T_('Pictures')}</div><div class="jph">${(j.ph||[]).map(id=>{const p=photoOf(id);return p?`<button data-jph="${id}"><img src="${p.img}" alt="" loading="lazy">${p.kind==='sig'?`<small>${T_('Customer signature')}</small>`:''}</button>`:'';}).join('')}</div>`:''}
   <label class="field-l">Notes<textarea class="field" id="jnotes" rows="2" placeholder="What the customer said, what we found…">${esc(j.notes||'')}</textarea></label>
-  <div class="two">${j.stage==='estimate'?`<button class="btn ghost" id="jsendest">📤 Send estimate</button>`:isInvoiced(j)?`<button class="btn ghost" data-go="inv:${j.id}">🧾 Invoice #${j.inv.no}</button>`:can.invoice()?`<button class="btn ghost" id="jinv">🧾 Make invoice</button>`:`<span></span>`}
+  <div class="two">${j.stage==='estimate'?`<button class="btn ghost" id="jsendest">📤 Send estimate</button>`:isInvoiced(j)?`<button class="btn ghost" data-go="inv:${j.id}">🧾 Invoice #${j.inv.no}</button>`:can.invoice()?`<button class="btn ghost" id="jinv">✅ ${T_('Close, payment later')}</button>`:`<span></span>`}
    ${j.stage==='estimate'?'':'<button class="btn ghost" id="jstk">🏷️ Sticker</button>'}</div>
   ${c.phone&&(j.stage==='ready'||j.stage==='done')?`<button class="btn wa" id="jwa">WhatsApp: car is ready</button>`:''}
   ${sec('Timeline')}<div class="jb-log">${j.log.slice().reverse().map(l=>`<div><span>${hm(l[0])}</span>${esc(l[1])}</div>`).join('')}</div>
@@ -29,7 +29,7 @@ SCREENS.job=m=>{
   const nb=$('#jnext');if(nb)nb.onclick=()=>{
     if(j.stage==='estimate'){if(j.inv){logJ(j,'Old estimate invoice #'+j.inv.no+' dropped');delete j.inv;delete j.invLink;delete j.nost;}j.stage='new';j.fromEst=true;logJ(j,'Customer agreed');save();render();return;}
     if(j.stage==='new'){const mins=(j.items||[]).reduce((a,i)=>a+(+i.min||0)*(i.k==='part'?0:Math.max(1,Math.round(+i.q||1))),0);openSheet(`<h3>How long will it take?</h3>${mins?`<p class="hint">The services on this job take about <b>${mins>=60?Math.floor(mins/60)+' h '+(mins%60?mins%60+' min':''):mins+' min'}</b>.</p>`:''}<div class="chips big">${mins?`<button data-eta="${mins}">≈ ${mins>=60?(Math.round(mins/6)/10)+' h':mins+' min'} (services)</button>`:''}${[[30,'30 min'],[60,'1 hour'],[120,'2 hours'],[180,'3 hours'],[1440,'Tomorrow']].map(([x,l])=>`<button data-eta="${x}">${l}</button>`).join('')}</div>`,el=>el.querySelectorAll('[data-eta]').forEach(b=>b.onclick=()=>{const x=+b.dataset.eta;j.eta=x>=1440?new Date(new Date().setHours(33,0,0,0)).getTime():now()+x*60e3;j.stage='work';logJ(j,'Working · ETA '+b.textContent);save();closeSheet();render();}));return;}
-    if(j.stage==='ready'&&!isInvoiced(j)){toast(can.invoice()?'Make the invoice first':'Ask the manager to make the invoice first');return;}
+    if(j.stage==='ready'&&!isInvoiced(j)){/* a car is never handed over without closing its job */if(can.invoice())payNow(j);else toast(T_('Ask the manager to close the job first'));return;}
     const was=j.stage;j.stage=nx[0];logJ(j,STAGE[nx[0]][0]);if(j.stage==='done')makeReminders(j);save();render();if(was==='work'&&j.stage==='ready')undoBar(T_('Marked ready'),()=>{if(j.stage!=='ready'||isInvoiced(j))return;j.stage='work';logJ(j,'Back to working (undo)');save();render();});};
   const ad=$('#jadd');if(ad)ad.onclick=()=>addItemSheet(j);rxBind(j);
   $$('[data-sa]').forEach(b=>b.onclick=()=>selAct(j,b.dataset.sa));

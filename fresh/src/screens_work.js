@@ -59,6 +59,11 @@ function mergeWalkins(){let n=0;const named={};DB.customers.forEach(c=>{const k=
   DB.customers.slice().forEach(c=>{const k=phoneKey(c.phone);const to=named[k];if(!to||to===c||!isWalk(c))return;
     ['vehicles','jobs','reminders'].forEach(t=>(DB[t]||[]).forEach(x=>{if(x.cust===c.id)x.cust=to.id;}));DB.customers=DB.customers.filter(x=>x!==c);n++;});
   if(n){try{audit('merge','Joined '+n+' walk-in customer(s) into the customer with the same phone');}catch(e){}}return n;}
+/* 20 Dec 2026 (job #1249): a car already chosen (Quick price, car picker or plate) stays chosen when a known customer is picked:
+   his car with the same make+model is used, else the «new car» form opens with that car filled in */
+function pickCustCar(N){const vs=DB.vehicles.filter(v=>v.cust===N.custId);const L=x=>lc(String(x||'')).trim();
+  if(N.make&&L(N.make)){const m=vs.filter(v=>L(v.make)===L(N.make)&&(!L(N.model)||L(v.model)===L(N.model)));N.vehId=m.length===1?m[0].id:null;N.vehNew=!m.length;return;}
+  N.vehNew=false;N.vehId=vs.length===1?vs[0].id:null;}
 SCREENS.newjob=m=>{
   const N=S.p.n||(S.p.n={phone:'',name:'',plate:'',make:'',model:'',year:'',km:'',vin:'',engine:'',est:false,custId:null,vehId:null});
   const cust=N.custId&&byId('customers',N.custId);
@@ -83,7 +88,7 @@ SCREENS.newjob=m=>{
   <button class="btn" id="ngo">Open ${N.est?'estimate':'job card'} ›</button>`;
   const keep=()=>{['nphone','nname','nplate','nkm','nmake','nmodel','nyear','nvin','nkm2'].forEach(id=>{const e=$('#'+id);if(e)N[{nphone:'phone',nname:'name',nplate:'plate',nkm:'km',nmake:'make',nmodel:'model',nyear:'year',nvin:'vin',nkm2:'km'}[id]]=e.value;});};
   /* typing only refreshes the suggestions; the box stays, so the keyboard does not jump back to letters */
-  const bindSug=()=>{$$('[data-pc]').forEach(b=>b.onclick=()=>{keep();N.custId=b.dataset.pc;const vs=DB.vehicles.filter(v=>v.cust===N.custId);N.vehId=vs.length===1?vs[0].id:null;render();});
+  const bindSug=()=>{$$('[data-pc]').forEach(b=>b.onclick=()=>{keep();N.custId=b.dataset.pc;pickCustCar(N);render();});
     $$('[data-pvf]').forEach(b=>b.onclick=()=>{keep();const v=byId('vehicles',b.dataset.pvf);N.custId=v.cust;N.vehId=v.id;render();});};
   [['nphone','nfound',fHtml],['nplate','nvfound',vfHtml]].forEach(([id,box,fn])=>{const e=$('#'+id);if(e)e.oninput=()=>{keep();const b=$('#'+box);if(b){b.innerHTML=fn();bindSug();}};});
   bindSug();

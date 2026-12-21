@@ -21,7 +21,7 @@ const MIME={'.html':'text/html','.js':'application/javascript','.css':'text/css'
  ok(await ev(v=>S.r==='counter'&&S.p.vid===v,vid),'tapping it goes to the counter with that car');
  /* add a new car → asked */
  await ev(id=>go('custd',{id}),cid);await W(400);const n0=await ev(()=>DB.vehicles.length);await p.click('#vadd2');await W(400);await p.fill('#vp','T 4242');await p.fill('#vk','12000');await p.click('#vok');await W(500);
- const ask=await ev(()=>({t:(document.querySelector('#sheet')||{}).innerText||'',n:DB.vehicles.length}));ok(ask.n===n0+1,'the new car is saved');ok(/Open a job|افتح جوب/.test(ask.t),'the app asks to open a job for it');
+ const ask=await ev(()=>({t:(document.querySelector('#sheet')||{}).innerText||'',n:DB.vehicles.length}));ok(ask.n===n0+1,'the new car is saved');ok(/Open a job|فتح أمر عمل/.test(ask.t),'the app asks to open a job for it');
  if(SHOT)await p.screenshot({path:SHOT+'-ask.png'});
  const nv=await ev(()=>DB.vehicles[DB.vehicles.length-1].id);await p.click('#ncj');await W(500);ok(await ev(v=>S.r==='counter'&&S.p.vid===v,nv),'«Open a job» goes to the counter with the new car');
  /* «Not now» just closes */
@@ -29,5 +29,5 @@ const MIME={'.html':'text/html','.js':'application/javascript','.css':'text/css'
  /* editing a car does not ask */
  await ev(()=>{const b=document.querySelector('#main [data-ve2]');b.click();});await W(400);await p.click('#vok');await W(400);ok(await ev(()=>!document.querySelector('#ncj')),'editing a car does not ask');
  /* Arabic */
- await ev(()=>{DB.ws.lang='ar';S.user.lang='ar';render();});await W(300);ok(/افتح جوب/.test(await ev(()=>document.querySelector('#main').innerText)),'Arabic: «افتح جوب»');
+ await ev(()=>{DB.ws.lang='ar';S.user.lang='ar';render();});await W(300);ok(/فتح أمر عمل/.test(await ev(()=>document.querySelector('#main').innerText)),'Arabic: «فتح أمر عمل»');
  ok(errs.length===0,'no page errors '+JSON.stringify(errs.slice(0,3)));await b.close();})();

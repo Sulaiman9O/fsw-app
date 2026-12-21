@@ -45,7 +45,13 @@ function jobGroups(j){const it=j.items||[];const inPk=i=>i.k==='pkg'||i.inPkg||i
 function isEngOil(it,p){const n=lc((p&&p.name)||it.d||'');if(/gear|atf|cvt|transmission|matic|differential|brake|coolant|75w|80w|85w|ناقل|جير|فرامل/.test(n))return false;return (p&&p.cat==='Engine oil')||/motor oil|engine oil|زيت (محرك|مكينة)/.test(n);}
 function oilKm(j){let best=0;(j.items||[]).forEach(it=>{if(it.k!=='part')return;const p=it.ref&&byId('parts',it.ref);if(!isEngOil(it,p))return;const g=gradeOf(p||{name:it.d||''});const km=g&&GRADE[g]?GRADE[g][1]:0;if(km&&(!best||km<best))best=km;});return best;}
 /* what reminders this job will leave */
-function planRems(j){if(j.rems){const k=oilKm(j);if(k)j.rems.forEach(r=>{if(r.kind==='oil'&&!r.kmSet&&+r.km!==k)r.km=k;});return j.rems;}const out=[];const add=r=>{if(!out.some(x=>x.kind===r.kind&&x.name===r.name))out.push(r);};
+/* 2.45.0 (#1208): a saved list (made when the sticker or a reminder was opened) no longer freezes: services added later add their
+   reminder, a service taken off takes its reminder off; hand-made ones and changes (months, km, off) stay */
+function planRems(j){const auto=planRemsAuto(j);if(j.rems){const same=(a,b)=>a.kind===b.kind&&(a.kind!=='other'||a.name===b.name);
+    for(let i=j.rems.length-1;i>=0;i--){const r=j.rems[i];if(!r.manual&&!auto.some(a=>same(a,r)))j.rems.splice(i,1);}
+    auto.forEach(a=>{if(!j.rems.some(r=>same(a,r)))j.rems.push(a);});
+    const k=oilKm(j);if(k)j.rems.forEach(r=>{if(r.kind==='oil'&&!r.kmSet&&+r.km!==k)r.km=k;});return j.rems;}return auto;}
+function planRemsAuto(j){const out=[];const add=r=>{if(!out.some(x=>x.kind===r.kind&&x.name===r.name))out.push(r);};
   (j.items||[]).forEach(it=>{if(it.k==='part'||it.k==='pkg')return;const s=svcOfItem(it)||{};const tag=it.tag||s.tag||'';
     if(tag==='oil'||isOilSvc(it))add({kind:'oil',name:'',mo:+DB.ws.remMonths||6,km:oilKm(j)||+it.nextKm||+DB.ws.remKm||7000});
     else if(tag==='gear')add({kind:'gear',name:'',mo:36,km:70000});

@@ -25,7 +25,7 @@ const MIME={'.html':'text/html','.js':'application/javascript','.css':'text/css'
  ok(await ev(()=>!!document.querySelector('#sheet [data-pm]')),'then the payment sheet opens as usual');
  await ev(()=>document.querySelector('#sheet [data-pm]').click());await W(500);ok(await ev(id=>!!byId('jobs',id).inv,a.jid),'and the invoice is made');
  /* 2: parts only → not asked */
- a=await mk({walk:1,part:1});await W(300);await ev(id=>payNow(byId('jobs',id)),a.jid);await W(400);ok(await ev(()=>!document.querySelector('#ngn')&&!!document.querySelector('#sheet [data-pm]')),'walk-in buying parts only: not asked');await ev(()=>closeSheet());
+ a=await mk({walk:1,part:1});await W(300);await ev(id=>payNow(byId('jobs',id)),a.jid);await W(400);ok(await ev(()=>!document.querySelector('#ngn')&&!!document.querySelector('#ckany')),'walk-in buying parts only: name not required, 2.45.0 reminder shown');await p.click('#ckany');await W(300);ok(await ev(()=>!!document.querySelector('#sheet [data-pm]')),'… «Close anyway» → payment');await ev(()=>closeSheet());
  /* 3: named → not asked */
  a=await mk({svc:1});await W(300);await ev(id=>payNow(byId('jobs',id)),a.jid);await W(400);ok(await ev(()=>!document.querySelector('#ngn')),'named customer: not asked');await ev(()=>closeSheet());
  /* 4: job screen «Make invoice» path too */
@@ -51,5 +51,5 @@ const MIME={'.html':'text/html','.js':'application/javascript','.css':'text/css'
  await p.click('#cres [data-cu]');await W(400);ok(await ev(()=>S.r==='custd'),'tapping the name opens his page');
  await ev(()=>go('counter'));await W(300);await p.fill('#cq','walk');await W(300);ok(await ev(()=>!document.querySelectorAll('#cres [data-cu]').length),'«Walk-in» records are not listed as customers');
  await ev(()=>{DB.ws.lang='ar';S.user.lang='ar';render();});await W(300);a=await mk({walk:1,svc:1});await W(300);await ev(id=>payNow(byId('jobs',id)),a.jid);await W(400);
- ok(/اسم الزبون/.test(await ev(()=>document.querySelector('#sheet').innerText)),'Arabic: «اسم الزبون»');if(SHOT)await p.screenshot({path:SHOT+'-name.png'});
+ ok(/اسم العميل/.test(await ev(()=>document.querySelector('#sheet').innerText)),'Arabic: «اسم العميل»');if(SHOT)await p.screenshot({path:SHOT+'-name.png'});
  ok(errs.length===0,'no page errors '+JSON.stringify(errs.slice(0,3)));await b.close();})();
