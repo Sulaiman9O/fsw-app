@@ -34,7 +34,8 @@ async function appCode() {
 
 const EXPORT = `;window.__E={get DB(){return DB},set DB(v){DB=v},S,blankDB,snapshot,jobTotals,isInvoiced,jobDue,isCreditM,issueInvoice,closeJob,logJ,audit,svcItem,newJobFor,reopenInvoice,makeReminders,partOfItem,f3,uid,now,byId,vehOf,custOf,isWalk,carName,mv,merge3,normQ,svcPrice};`;
 
-/* run fn(E) on a copy of the workshop; returns {ops, result, version, merge3, close} — call close() when done */
+/* run fn(E, w, ctx) on a copy of the workshop; returns {ops, result, version, merge3, close} — call close() when done.
+   ctx.mayDelete: record keys (e.g. "vehicles\u0001<id>") this one change is allowed to delete (merge_cars only). */
 async function run(data, fn) {
   const c = await appCode();
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { runScripts: 'outside-only', url: 'https://engine.shopflo.local/' });
@@ -48,7 +49,8 @@ async function run(data, fn) {
     E.DB = db;
     Object.assign(E.S, { user: { id: 'claude', name: ACTOR, role: 'owner' }, r: 'home', p: {} });
     const before = E.snapshot();
-    const result = fn(E, w);
+    const ctx = { mayDelete: new Set() };
+    const result = fn(E, w, ctx);
     const after = E.snapshot();
     const ops = [];
     after.rec.forEach((v, k) => { if (before.rec.get(k) !== v) ops.push({ coll: 'rec', k, v, was: before.rec.get(k) }); });
@@ -56,8 +58,8 @@ async function run(data, fn) {
     if (after.kv.get('ws') !== before.kv.get('ws')) ops.push({ coll: 'kv', k: 'ws', v: after.kv.get('ws'), was: before.kv.get('ws') });
     const kvOther = []; after.kv.forEach((v, k) => { if (k !== 'ws' && !k.startsWith('#') && before.kv.get(k) !== v) kvOther.push(k); });
     if (kvOther.length) throw new Error('refused: this would change workshop settings (' + kvOther.join(', ') + ')');
-    /* never delete a record, except old service reminders the app itself replaces */
-    const bad = ops.filter(o => o.v == null && !o.k.startsWith('reminders\u0001'));
+    /* never delete a record, except old service reminders the app itself replaces (and the one duplicate car of merge_cars) */
+    const bad = ops.filter(o => o.v == null && !o.k.startsWith('reminders\u0001') && !ctx.mayDelete.has(o.k));
     if (bad.length) throw new Error('refused: this would delete ' + bad.map(o => o.k.split('\u0001')[0]).join(', '));
     const merge = (b, m, s2) => JSON.parse(w.JSON.stringify(E.merge3(w.JSON.parse(JSON.stringify(b === undefined ? null : b)) ?? undefined, w.JSON.parse(JSON.stringify(m)), w.JSON.parse(JSON.stringify(s2)))));
     return { ops, result, version: c.v, merge, close: () => w.close() };

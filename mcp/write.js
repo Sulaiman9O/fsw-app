@@ -5,7 +5,8 @@
    If the job changed in the meantime (someone on the tablet), the new result is compared with the preview; if it
    differs, nothing is written and a new preview is returned. Nothing is ever deleted (except old service reminders
    the app replaces itself), and stock is never edited by hand: it only moves the way the app moves it when a job is
-   closed or a closed job is changed. Every change is written in the job history as «… · Claude». */
+   closed or a closed job is changed. Every change is written in the job history as «… · Claude».
+   move_car / merge_cars fix records: a car under the wrong customer, or the same car entered twice. */
 const { z } = require('zod');
 const crypto = require('crypto');
 const D = require('./data');
@@ -92,12 +93,45 @@ function stockLines(E, ops) {   /* which parts the app takes out / puts back, fr
   return ops.filter(o => o.k.startsWith('parts\u0001') && o.v && o.was).map(o => { const a = JSON.parse(o.was), b = JSON.parse(o.v); return { part: b.name, change: f3((+b.stock || 0) - (+a.stock || 0)), stock_after: f3(b.stock) }; }).filter(x => x.change);
 }
 
+/* ---------- cars and customers (move_car, merge_cars) ---------- */
+const carLabel = (E, v) => [E.carName(v), v.plate].filter(Boolean).join(' · ');
+function carRow(E, v) {
+  const js = E.DB.jobs.filter(j => j.veh === v.id && !j.deleted); const c = E.DB.customers.find(x => x.id === v.cust) || {};
+  return { car_id: v.id, car: E.carName(v), plate: v.plate || '', vin: v.vin || '', km: +v.km || 0, customer: c.name || '', job_cards: js.length,
+    invoices: js.filter(j => E.isInvoiced(j)).length, last_visit: js.length ? new Date(Math.max(...js.map(j => +j.t || 0)) + 4 * 3600e3).toISOString().slice(0, 10) : null };
+}
+function custRow(E, c) { return { customer_id: c.id, customer: c.name || '', phone: c.phone || '', cars: E.DB.vehicles.filter(v => v.cust === c.id).map(v => carLabel(E, v)) }; }
+/* one customer by id, phone (last 8 digits) or name; more than one → the owner picks */
+function findCust(E, { id, phone, name }, what) {
+  let L;
+  if (id) L = E.DB.customers.filter(c => c.id === id);
+  else if (nDig(phone).length >= 7) { const k = nDig(phone).slice(-8); L = E.DB.customers.filter(c => nDig(c.phone).length >= 7 && nDig(c.phone).endsWith(k)); }
+  else if (name && E.normQ(name)) { const q = E.normQ(name); const ex = E.DB.customers.filter(c => E.normQ(c.name) === q); L = ex.length ? ex : E.DB.customers.filter(c => E.normQ(c.name).includes(q)); }
+  else throw new Say('Say who the ' + what + ' is: phone, name or customer_id.');
+  if (L.length === 1) return L[0];
+  if (!L.length) throw new Say('No customer in ShopFlo matches the ' + what + '. This tool only uses customers that already exist.');
+  throw new Say('More than one customer matches the ' + what + ' — say which one (use customer_id)', { choices: L.slice(0, 12).map(c => custRow(E, c)) });
+}
+/* one car by id or plate, or the only car of a customer (several → the owner picks) */
+function findCar(E, { id, plate, cust, what }) {
+  let L;
+  if (id) L = E.DB.vehicles.filter(v => v.id === id);
+  else if (nPlate(plate)) L = E.DB.vehicles.filter(v => nPlate(v.plate) === nPlate(plate));
+  else if (cust) L = E.DB.vehicles.filter(v => v.cust === cust.id);
+  else throw new Say('Say which car' + (what ? ' (' + what + ')' : '') + ': plate, car_id, or the customer it is under.');
+  if (L.length === 1) return L[0];
+  if (!L.length) throw new Say('No car in ShopFlo matches' + (what ? ' (' + what + ')' : '') + '.');
+  throw new Say('More than one car matches' + (what ? ' (' + what + ')' : '') + ' — say which one (use car_id)', { choices: L.slice(0, 20).map(v => carRow(E, v)) });
+}
+const jobRowW = (E, j) => { const T = E.jobTotals(j); return { job_no: j.no, date: new Date((+j.t || 0) + 4 * 3600e3).toISOString().slice(0, 10), stage: STG[j.stage] || j.stage, invoice_no: E.isInvoiced(j) ? j.inv.no : null, total: T.total, due: E.jobDue(j) || undefined }; };
+const normMake = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
 /* ---------- preview → confirm → one transaction ---------- */
 async function act(tool, args, plan) {
   const { confirm_token, ...a } = args; const ah = hash([tool, a]);
   if (!confirm_token) {
     const data = await snapshotData(false);
-    const r = await eng.run(data, E => plan(E, a)).catch(e => { throw e; }); r.close();
+    const r = await eng.run(data, (E, w, ctx) => plan(E, a, ctx)).catch(e => { throw e; }); r.close();
     const sum = { ...r.result, stock: stockLines(null, r.ops) };
     const token = signPv({ tool, ah, sh: hash(core(sum)), exp: Date.now() + 15 * 60e3 });
     return out({ preview: true, NOTHING_CHANGED_YET: 'Show this to the owner. Only if he says yes, call the same tool again with the same arguments plus confirm_token.', ...sum, confirm_token: token });
@@ -106,7 +140,7 @@ async function act(tool, args, plan) {
   if (!pv || pv.tool !== tool || pv.ah !== ah) throw new Say('This approval does not match (expired, or the request changed). Make a new preview.');
   for (let tries = 0; tries < 4; tries++) {
     const data = await snapshotData(true);
-    const r = await eng.run(data, E => plan(E, a));
+    const r = await eng.run(data, (E, w, ctx) => plan(E, a, ctx));
     try {
       const sum = { ...r.result, stock: stockLines(null, r.ops) };
       if (hash(core(sum)) !== pv.sh) { const token = signPv({ tool, ah, sh: hash(core(sum)), exp: Date.now() + 15 * 60e3 });
@@ -120,6 +154,7 @@ async function act(tool, args, plan) {
         if (o.coll === 'kv') {   /* job/invoice counters must not have moved since we read them */
           const W = JSON.parse(o.was), S2 = sv ? JSON.parse(sv) : {}; if (+S2.nextInv !== +W.nextInv || +S2.nextJob !== +W.nextJob) { moved = true; break; }
         } else if (o.k.startsWith('jobs\u0001') && (sv || null) !== (o.was || null)) { moved = true; break; }
+        else if (o.v == null && !o.k.startsWith('reminders\u0001') && (sv || null) !== (o.was || null)) { moved = true; break; }   /* a record to delete must be exactly as previewed */
         let v;
         if (o.v == null) v = null;
         else if (sv == null) { if (x && x.del && o.was != null) continue; v = o.v; }
@@ -214,6 +249,80 @@ function register(server) {
       return { job_no: j.no, car: carTxt(E, j), customer: custTxt(E, j), invoice_no: j.inv.no, new_invoice: !wasInv || undefined, total: T.total, paid_now: paid, how, still_due: E.jobDue(j), stage: STG[j.stage] };
     });
     return { action: 'close / pay', jobs: res, total_taken_now: f3(res.reduce((s, r) => s + r.paid_now, 0)) };
+  }));
+
+  server.registerTool('move_car', {
+    title: 'Move a car to another customer',
+    description: 'Fix a car that is under the wrong customer (or was sold): the car, its job cards and its service reminders go to another customer that ALREADY exists in ShopFlo (no new customer is made). ' +
+      'By default ALL its job cards move, old invoices too (the car was under the wrong name). keep_old_visits=true does what the tablet\'s «Move car» does: closed/invoiced visits stay with the old customer, only open jobs and reminders move. ' +
+      'Nothing is deleted and no money changes; a debt on a moved invoice moves with it. Find the car by plate, or by car_id (if a plate or customer matches more than one car, you get a list with car_id). ' +
+      'Find the new customer by to_phone, to_customer (name) or to_customer_id. Two steps: preview, then confirm_token after the owner says yes.',
+    inputSchema: { plate: z.string().optional(), car_id: z.string().optional(), from_customer: z.string().optional().describe('Name or phone of the customer the car is under now (to find a car with no plate)'),
+      to_phone: z.string().optional(), to_customer: z.string().optional().describe('Name of the customer to move the car to'), to_customer_id: z.string().optional(),
+      keep_old_visits: z.boolean().optional(), confirm_token: TOKEN },
+    annotations: { title: 'Move a car to another customer', ...W }
+  }, wrap('move_car', (E, a) => {
+    const fromC = !a.car_id && !nPlate(a.plate) && a.from_customer ? findCust(E, nDig(a.from_customer).length >= 7 ? { phone: a.from_customer } : { name: a.from_customer }, 'customer the car is under now') : null;
+    const v = findCar(E, { id: a.car_id, plate: a.plate, cust: fromC });
+    const from = E.DB.customers.find(c => c.id === v.cust) || {};
+    const to = findCust(E, { id: a.to_customer_id, phone: a.to_phone, name: a.to_customer }, 'new customer');
+    if (to.id === v.cust) throw new Say('The car is already under ' + (to.name || 'this customer') + '.');
+    if (E.isWalk(to)) throw new Say('Will not move a car to Walk-in. Pick the real customer.');
+    const moved = [], stay = [];
+    E.DB.jobs.filter(j => j.veh === v.id && !j.deleted).sort((x, y) => (+x.no || 0) - (+y.no || 0)).forEach(j => {
+      if (a.keep_old_visits && E.isInvoiced(j)) { stay.push(jobRowW(E, j)); return; }
+      if (j.cust !== to.id) { const was = (E.DB.customers.find(c => c.id === j.cust) || {}).name || ''; j.cust = to.id; E.logJ(j, 'Customer ' + was + ' → ' + (to.name || '')); }
+      moved.push(jobRowW(E, j));
+    });
+    let rem = 0; (E.DB.reminders || []).filter(r => r.veh === v.id && r.cust !== to.id && (!r.sent || !a.keep_old_visits)).forEach(r => { r.cust = to.id; rem++; });
+    v.cust = to.id;
+    E.audit('customer', 'Car ' + E.carName(v) + ' ' + (v.plate || '') + ' moved from ' + (from.name || '') + ' to ' + (to.name || '') + ' · ' + moved.length + ' job cards');
+    const debt = f3(moved.reduce((s, x) => s + (x.due || 0), 0));
+    return { action: 'move car', car: carRow(E, v), from: from.name || '', to: { customer: to.name || '', phone: to.phone || '' },
+      job_cards_moved: moved, job_cards_staying_with_old_customer: stay.length ? stay : undefined, reminders_moved: rem, debt_moving_with_it: debt || undefined };
+  }));
+
+  server.registerTool('merge_cars', {
+    title: 'Merge a car entered twice',
+    description: 'The same car was entered twice: every job card (open and invoiced — invoice numbers, money and stock do not change) and every reminder of the duplicate car_id moves to the car kept (into_car_id), ' +
+      'empty details of the kept car (plate, VIN, engine, km, photos) are filled from the duplicate, and then the duplicate car record is removed. The kept car stays with its own customer; moved jobs go to that customer. ' +
+      'Refused if the two cars have different makes, different plates or different VINs. Get car_id values from move_car / this tool\'s list (give customer to list that customer\'s cars). Two steps: preview, then confirm_token after the owner says yes.',
+    inputSchema: { car_id: z.string().optional().describe('The duplicate car — it is removed after its jobs move'), into_car_id: z.string().optional().describe('The car to keep'),
+      customer: z.string().optional().describe('Name or phone: lists this customer\'s cars with car_id'), confirm_token: TOKEN },
+    annotations: { title: 'Merge a car entered twice', ...W }
+  }, wrap('merge_cars', (E, a, ctx) => {
+    if (!a.car_id || !a.into_car_id) {
+      const c = a.customer ? findCust(E, nDig(a.customer).length >= 7 ? { phone: a.customer } : { name: a.customer }, 'customer') : null;
+      if (!c) throw new Say('Give car_id (the duplicate) and into_car_id (the car to keep), or customer to list the cars.');
+      throw new Say('Pick the duplicate (car_id) and the car to keep (into_car_id)', { choices: E.DB.vehicles.filter(v => v.cust === c.id).map(v => carRow(E, v)) });
+    }
+    if (a.car_id === a.into_car_id) throw new Say('car_id and into_car_id are the same car.');
+    const dup = findCar(E, { id: a.car_id, what: 'duplicate' }), keep = findCar(E, { id: a.into_car_id, what: 'car to keep' });
+    if (normMake(dup.make) && normMake(keep.make) && normMake(dup.make) !== normMake(keep.make)) throw new Say('Different makes (' + dup.make + ' / ' + keep.make + ') — these are not the same car.');
+    if (nPlate(dup.plate) && nPlate(keep.plate) && nPlate(dup.plate) !== nPlate(keep.plate)) throw new Say('Different plates (' + dup.plate + ' / ' + keep.plate + ') — these are not the same car.');
+    const vin = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (vin(dup.vin) && vin(keep.vin) && vin(dup.vin) !== vin(keep.vin)) throw new Say('Different VINs — these are not the same car.');
+    const before = carRow(E, dup), kept0 = carRow(E, keep);
+    const to = E.DB.customers.find(c => c.id === keep.cust) || {};
+    const moved = [];
+    E.DB.jobs.filter(j => j.veh === dup.id).sort((x, y) => (+x.no || 0) - (+y.no || 0)).forEach(j => {
+      j.veh = keep.id; if (j.cust !== keep.cust) j.cust = keep.cust;
+      E.logJ(j, 'Car ' + carLabel(E, dup) + ' (entered twice) → ' + carLabel(E, keep)); if (!j.deleted) moved.push(jobRowW(E, j));
+    });
+    let rem = 0; (E.DB.reminders || []).filter(r => r.veh === dup.id).forEach(r => { r.veh = keep.id; r.cust = keep.cust; rem++; });
+    /* one open reminder of each kind per car, like the app keeps it: the newest due date wins */
+    const open = (E.DB.reminders || []).filter(r => r.veh === keep.id && !r.sent), drop = new Set();
+    open.forEach(r => { const best = open.filter(x => x.kind === r.kind).sort((x, y) => (+y.due || 0) - (+x.due || 0))[0]; if (best !== r) drop.add(r); });
+    if (drop.size) E.DB.reminders = E.DB.reminders.filter(r => !drop.has(r));
+    const filled = [];
+    for (const k of ['plate', 'vin', 'engine', 'size']) if (!keep[k] && dup[k]) { keep[k] = dup[k]; filled.push(k); }
+    if ((+dup.km || 0) > (+keep.km || 0)) { keep.km = +dup.km; filled.push('km'); }
+    if ((dup.ph || []).length) { keep.ph = [...new Set([...(keep.ph || []), ...dup.ph])]; filled.push('photos'); }
+    const ix = E.DB.vehicles.indexOf(dup); if (ix < 0) throw new Say('Duplicate car not found.');
+    E.DB.vehicles.splice(ix, 1); ctx.mayDelete.add('vehicles\u0001' + dup.id);
+    E.audit('customer', 'Car ' + carLabel(E, dup) + ' (entered twice) merged into ' + carLabel(E, keep) + ' · ' + moved.length + ' job cards moved');
+    return { action: 'merge cars', removed_duplicate: before, kept_car: { ...carRow(E, keep), before: kept0 }, customer_after: to.name || '',
+      job_cards_moved: moved, reminders_moved: rem, duplicate_reminders_removed: drop.size || undefined, details_filled_from_duplicate: filled.length ? filled : undefined };
   }));
 }
 module.exports = { register };
