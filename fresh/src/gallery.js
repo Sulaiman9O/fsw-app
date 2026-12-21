@@ -16,4 +16,4 @@ SCREENS.gallery=m=>{const sec=t=>`<div class="ops-sec"><b>${t}</b></div>`;
   $('#gsh').onclick=()=>openSheet(`<h3>Sheet title</h3><div class="field-l">Amount</div><input class="field" inputmode="decimal" value="1.000"><button class="btn">Save</button>`);
   $('#gcf').onclick=()=>confirmSheet('Delete job #5?','Delete job #5',()=>toast('Deleted'));};
 (function(){const _st=SCREENS.settings;SCREENS.settings=function(m){const r=_st.apply(this,arguments);if(S.user&&S.user.role==='owner'&&!m.querySelector('#ggo')){const b=document.createElement('button');b.className='mitem';b.id='ggo';b.innerHTML=`<div><b>Design gallery</b><span>Every button, field and colour in one place</span></div><span class="v">›</span>`;b.onclick=()=>go('gallery');m.appendChild(b);}return r;};})();
-Object.assign(AR_DICT,{'Design gallery':'معرض التصميم','Every button, field and colour in one place':'كل زر وحقل ولون في مكان واحد'});
+Object.assign(AR_DICT,{'Design gallery':'معرض التصميم','Every button, field and colour in one place':'جميع الأزرار والحقول والألوان في مكان واحد'});

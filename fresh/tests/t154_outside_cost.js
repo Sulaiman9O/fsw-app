@@ -22,6 +22,6 @@ const MIME={'.html':'text/html','.js':'application/javascript','.css':'text/css'
  r=await line({k:'labour',d:'Our labour',p:10});ok(Math.abs(r.T.profit-14)<0.001,'own labour stays all profit (14)');
  /* edit an outside line: the field shows the saved cost */
  await ev(id=>{const j=byId('jobs',id);editItemSheet(j,1);},jid);await W(300);ok(await ev(()=>document.querySelector('#eoc').value==='3.000'&&document.querySelector('#eo').checked),'editing shows the saved «We paid» 3.000');
- await ev(()=>{DB.ws.lang='ar';S.user.lang='ar';render();});await ev(id=>{const j=byId('jobs',id);editItemSheet(j,1);},jid);await W(300);ok(/دفعنا بكم/.test(await ev(()=>document.querySelector('#sheet').innerText)),'Arabic: «دفعنا بكم؟»');
+ await ev(()=>{DB.ws.lang='ar';S.user.lang='ar';render();});await ev(id=>{const j=byId('jobs',id);editItemSheet(j,1);},jid);await W(300);ok(/التكلفة \(للوحدة\)/.test(await ev(()=>document.querySelector('#sheet').innerText)),'Arabic: «التكلفة (للوحدة)؟»');
  if(SHOT)await p.screenshot({path:SHOT+'.png'});
  ok(errs.length===0,'no page errors '+JSON.stringify(errs.slice(0,3)));await b.close();})();

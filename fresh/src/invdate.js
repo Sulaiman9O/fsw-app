@@ -39,6 +39,6 @@ function invDateAsk(j){if(!isInvoiced(j)||!(S.user&&S.user.role==='owner'))retur
   const b=document.createElement('button');b.className='btn ghost';b.id='idate';b.innerHTML=icon('calendar')+' '+T_('Change the invoice date');b.onclick=()=>invDateAsk(j);
   const ret=m.querySelector('#iret');(ret||m.lastChild).before(b);};})();
 Object.assign(AR_DICT,{'Change the invoice date':'تغيير تاريخ الفاتورة','Change the date':'غيّر التاريخ','Now':'الآن','New date':'التاريخ الجديد',
-  'Only the date changes. Number, lines, amounts and reminders stay the same.':'يتغير التاريخ بس. الرقم والبنود والمبالغ والتذكيرات تبقى مثل ما هي.',
-  'Move these payments to the same day':'انقل هالدفعات لنفس اليوم','Pick a date':'اختر التاريخ','The date cannot be in the future':'التاريخ ما يصير في المستقبل',
-  'Date changed':'تغيّر التاريخ','The date could not be changed':'ما قدرنا نغيّر التاريخ'});
+  'Only the date changes. Number, lines, amounts and reminders stay the same.':'يتغير التاريخ فقط، وتبقى الرقم والبنود والمبالغ والتذكيرات كما هي.',
+  'Move these payments to the same day':'نقل هذه الدفعات إلى اليوم نفسه','Pick a date':'اختر التاريخ','The date cannot be in the future':'لا يمكن أن يكون التاريخ في المستقبل',
+  'Date changed':'تغيّر التاريخ','The date could not be changed':'تعذّر تغيير التاريخ'});

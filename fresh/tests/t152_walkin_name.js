@@ -51,5 +51,5 @@ const MIME={'.html':'text/html','.js':'application/javascript','.css':'text/css'
  await p.click('#cres [data-cu]');await W(400);ok(await ev(()=>S.r==='custd'),'tapping the name opens his page');
  await ev(()=>go('counter'));await W(300);await p.fill('#cq','walk');await W(300);ok(await ev(()=>!document.querySelectorAll('#cres [data-cu]').length),'«Walk-in» records are not listed as customers');
  await ev(()=>{DB.ws.lang='ar';S.user.lang='ar';render();});await W(300);a=await mk({walk:1,svc:1});await W(300);await ev(id=>payNow(byId('jobs',id)),a.jid);await W(400);
- ok(/اسم الزبون/.test(await ev(()=>document.querySelector('#sheet').innerText)),'Arabic: «اسم الزبون»');if(SHOT)await p.screenshot({path:SHOT+'-name.png'});
+ ok(/اسم العميل/.test(await ev(()=>document.querySelector('#sheet').innerText)),'Arabic: «اسم العميل»');if(SHOT)await p.screenshot({path:SHOT+'-name.png'});
  ok(errs.length===0,'no page errors '+JSON.stringify(errs.slice(0,3)));await b.close();})();

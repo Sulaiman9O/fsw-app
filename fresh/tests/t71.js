@@ -12,7 +12,7 @@ const {chromium}=require('playwright');const fs=require('fs');
  /* move a car */
  const ids=await p.evaluate(()=>{const v=DB.vehicles.find(v=>v.plate&&/31838/.test(v.plate));const to=DB.customers.find(c=>c.id!==v.cust&&/alyazeedi/i.test(c.name||''));return [v.id,v.cust,to.id,to.name];});
  await p.evaluate(([vid,cid])=>go('custd',{id:cid}),ids);await p.waitForTimeout(400);await p.click(`[data-ve2="${ids[0]}"]`);await p.waitForTimeout(400);
- ok(!!(await p.$('text=نقل السيارة لعميل ثاني')),'move button in car sheet');await p.click('text=نقل السيارة لعميل ثاني');await p.waitForTimeout(400);
+ ok(!!(await p.$('text=نقل السيارة إلى عميل آخر')),'move button in car sheet');await p.click('text=نقل السيارة إلى عميل آخر');await p.waitForTimeout(400);
  await p.fill('#pcq',ids[3].slice(0,8));await p.waitForTimeout(400);await p.click(`[data-pc="${ids[2]}"]`);await p.waitForTimeout(400);await p.click('#cfy').catch(async()=>{await p.locator('#sheet .btn').first().click();});await p.waitForTimeout(500);
  ok(await p.evaluate(([vid,,to])=>byId('vehicles',vid).cust===to&&S.p.id===to,ids),'car moved to the other customer');
  ok(await p.evaluate(([vid,from])=>DB.jobs.filter(j=>j.veh===vid&&j.cust===from).length>0,ids),'old visits stay with old owner');
