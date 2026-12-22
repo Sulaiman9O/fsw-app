@@ -38,7 +38,7 @@ function drumReceive(p,drums,costDrum){drums=Math.round(+drums||0);if(!isDrum(p)
     p.cost=oc>0&&have>0?Math.round((have*oc+drums*(+p.drumL)*cl)/(have+drums*(+p.drumL))*1000)/1000:cl;}
   (DB.moves=DB.moves||[]).push({t:now(),part:p.id,q:0,why:'+'+drums+' drum(s) to the store',by:S.user?S.user.name:'',bal:+p.stock||0});
   audit('stock','Received '+drums+' drum(s) of '+p.name+' → store '+p.store+(costDrum>0?' · cost/L '+f3(p.cost):''));}
-function drumReceiveSheet(p){const cc=can.cost();openSheet(`<h3>📥 ${T_('Received drums')} · ${esc(p.name)}</h3><p class="hint">${T_('Full drums go to the store count, not the stock.')} ${T_('In the store')}: ${+p.store||0}</p>
+function drumReceiveSheet(p){const cc=can.costIn();openSheet(`<h3>📥 ${T_('Received drums')} · ${esc(p.name)}</h3><p class="hint">${T_('Full drums go to the store count, not the stock.')} ${T_('In the store')}: ${+p.store||0}</p>
   <div class="in2"><label class="field-l">${T_('How many drums came')}<input class="field" id="drn" inputmode="numeric" value="1"></label>${cc?`<label class="field-l">${T_('Price of one drum')}<input class="field" id="drc" inputmode="decimal"></label>`:'<span></span>'}</div><button class="btn" id="drok">${T_('Save')}</button>`,el=>{
   el.querySelector('#drok').onclick=()=>{const n=Math.round(num(el.querySelector('#drn').value));if(!(n>0)){toast(T_('Type how many came'));return;}const c=cc?num(el.querySelector('#drc').value):0;drumReceive(p,n,c);save();closeSheet();toast(T_('In the store')+': '+p.store);render();};});}
 (function(){const R=receiveSheet;receiveSheet=function(p){if(isDrum(p))return drumReceiveSheet(p);return R.apply(this,arguments);};})();
