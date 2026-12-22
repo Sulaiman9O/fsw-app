@@ -29,7 +29,10 @@ function jobItemsSnap(j){return JSON.stringify({items:j.items,disc:j.disc,discPc
 function jobUndo(j,before,what){if(jobItemsSnap(j)===before)return;undoBar(esc(T_('Changed:'))+' '+esc(what||''),()=>{const o=JSON.parse(before);j.items=o.items;j.disc=o.disc;if(o.discPct==null)delete j.discPct;else j.discPct=o.discPct;if(o.discOn==null)delete j.discOn;else j.discOn=o.discOn;logJ(j,'Undo change '+(what||''));save();render();});}
 let UNDO=null;
 function undoBar(msg,fn){UNDO=fn;let u=$('#undob');if(!u){u=document.createElement('div');u.id='undob';u.className='undob';document.body.appendChild(u);}
-  u.innerHTML=`<span>${msg}</span><button>Undo</button>`;u.hidden=false;u.querySelector('button').onclick=()=>{u.hidden=true;if(UNDO){UNDO();UNDO=null;}};clearTimeout(u._t);u._t=setTimeout(()=>{u.hidden=true;UNDO=null;},10000);}
+  u.innerHTML=`<span>${msg}</span><button class="ubu">${T_('Undo')}</button><button class="ubx" aria-label="${T_('Close')}">✕</button>`;u.hidden=false;u.querySelector('.ubu').onclick=()=>{u.hidden=true;if(UNDO){UNDO();UNDO=null;}};u.querySelector('.ubx').onclick=()=>{u.hidden=true;UNDO=null;};
+  clearTimeout(u._t);u._t=setTimeout(()=>{u.hidden=true;UNDO=null;},4000);u._at=Date.now();}
+/* 2.45.1 (22 Dec 2026): the undo bar went away only after 10 s and covered the bottom buttons; now 4 s, at the top of the screen (never over the bottom buttons), ✕, and any tap elsewhere hides it */
+document.addEventListener('pointerdown',e=>{const u=document.getElementById('undob');if(!u||u.hidden||Date.now()-(u._at||0)<400)return;if(e.target.closest&&e.target.closest('#undob'))return;u.hidden=true;UNDO=null;},true);
 /* job item menu */
 function itemMenu(j,i){const it=j.items[i];if(!it)return;const v=vehOf(j);const pt=it.k==='part'?partOfItem(it):null;const locked=isInvoiced(j);
   const sub=`${it.k==='part'?'Part':'Labour'} · ${+it.q}${it.u?' '+esc(it.u):''} × ${it.pend?'?':f3(it.p)} = <b>${it.pend?'?':f3(it.q*it.p)}</b>`;
