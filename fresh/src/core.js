@@ -104,4 +104,4 @@ const showCost=()=>can.cost()&&!!S.eye&&Date.now()-S.eye<120000;
 function eyeBtn(){return can.cost()?`<button class="eyeb${showCost()?' on':''}" data-eye title="Profit">${showCost()?'🙈':'👁'}</button>`:'';}
 const dueInvoices=()=>DB.jobs.filter(j=>isInvoiced(j)&&!j.returned&&jobTotals(j).due>0);
 const totalDue=()=>Math.round(dueInvoices().reduce((a,j)=>a+jobTotals(j).due,0)*1000)/1000;
-const lowParts=()=>DB.parts.filter(p=>isDrum(p)?drumLow(p):(+p.reorder||0)>0&&(+p.stock||0)<=(+p.reorder||0));   /* 2.45.0: drums by days of use */
+const lowParts=()=>DB.parts.filter(p=>isDrum(p)?drumLow(p):!p.replacedBy&&(+p.reorder||0)>0&&(+p.stock||0)<=(+p.reorder||0));   /* 2.45.0: drums by days of use · 2.45.1: a part replaced by a new number is not ordered */   /* 2.45.0: drums by days of use */

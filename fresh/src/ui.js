@@ -22,7 +22,7 @@ let GO_BACK=false;
 /* Back goes to the screen you came from: every move is kept in a short history. The four bottom tabs start a new history;
    forms you leave by saving (new car in) are not kept, so Back from the new job goes to where you started */
 const NOHIST=new Set(['newjob']);
-function go(r,p){S.hist=S.hist||[];if(S.r==='po'&&r!=='po')S.poSnap=null;if(!(S.r===r&&((S.p&&S.p.id)||'')===((p&&p.id)||'')))S.eye=0;/* profit hides again on any other screen */
+function go(r,p){S.hist=S.hist||[];if(S.r==='po'&&r!=='po'){S.poLeft=S.p&&S.p.id;S.poSnap=null;}if(!(S.r===r&&((S.p&&S.p.id)||'')===((p&&p.id)||'')))S.eye=0;/* profit hides again on any other screen */
   if(!GO_BACK){if(NAV.some(n=>n[0]===r)){S.hist=[];S.freshJ=null;}
     else if(S.r&&S.r!==r){if(!NOHIST.has(S.r))S.hist.push({r:S.r,p:S.p});const pid=p&&p.id;const i=S.hist.findIndex(h=>h.r===r&&((h.p&&h.p.id)||undefined)===(pid||undefined));if(i>=0)S.hist=S.hist.slice(0,i);}
     if(S.hist.length>40)S.hist=S.hist.slice(-40);}S.selJ=null;S.sel=null;if(r!=='newjob')S.pendQuote=null;try{closeQs();}catch(e){}S.r=r;S.p=p||{};S.sheet=null;closeSheet();if(!window.CapApp)try{history.pushState({r},'');}catch(e){}render();scrollTo(0,0);}
@@ -43,6 +43,9 @@ function back(){const parent={job:'work',newjob:'work',inv:'job',estv:'job',cust
 window.addEventListener('popstate',()=>{if(!back())try{history.pushState({},'');}catch(e){}});
 
 function logoImg(cls){return DB.ws&&DB.ws.logo?`<img class="${cls}" src="${DB.ws.logo}" alt="">`:`<span class="${cls} wsmark">${esc(initials(DB.ws?DB.ws.name:'W'))}</span>`;}
+/* the [data-go] taps of a screen part; also used when only a part of a screen is redrawn (2.45.1, search lists) */
+function bindGo(m){m.querySelectorAll('[data-go]').forEach(b=>{if(!routeOk(b.dataset.go.split(':')[0]))b.remove();});
+  m.querySelectorAll('[data-go]').forEach(b=>b.onclick=e=>{const pj=e&&e.target&&e.target.closest&&e.target.closest('[data-pj]');if(pj&&typeof jobPaySheet==='function'){e.stopPropagation();jobPaySheet(byId('jobs',pj.dataset.pj));return;}const [r,id]=b.dataset.go.split(':');go(r,id?{id}:{});});}
 function render(){
   try{lookApply();langApply();}catch(e){}
   if(!DB.ws){renderOnboard();return;}
@@ -62,8 +65,7 @@ function render(){
   const m=$('#main');
   if(!routeOk(S.r)){toast('Not allowed for '+S.user.name);S.r='home';}
   (SCREENS[S.r]||SCREENS.home)(m);
-  m.querySelectorAll('[data-go]').forEach(b=>{if(!routeOk(b.dataset.go.split(':')[0]))b.remove();});
-  m.querySelectorAll('[data-go]').forEach(b=>b.onclick=e=>{const pj=e&&e.target&&e.target.closest&&e.target.closest('[data-pj]');if(pj&&typeof jobPaySheet==='function'){e.stopPropagation();jobPaySheet(byId('jobs',pj.dataset.pj));return;}const [r,id]=b.dataset.go.split(':');go(r,id?{id}:{});});
+  bindGo(m);
   m.querySelectorAll('[data-dpay]').forEach(b=>b.onclick=e=>{e.stopPropagation();const c=byId('customers',b.dataset.dpay);if(!c)return;const L=custDebt(c.id).list;if(L.length===1)jobPaySheet(L[0].j);else debtPaySheet(c);});
   m.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>back());
   m.querySelectorAll('[data-eye]').forEach(b=>b.onclick=e=>{e.stopPropagation();e.preventDefault();S.eye=showCost()?0:Date.now();render();});

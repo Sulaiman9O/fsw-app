@@ -227,3 +227,4 @@ html.ds .jmiss .jm{all:unset;cursor:pointer;min-height:40px;display:inline-flex;
 /* 2.45.1: undo bar at the top, under the header, so it never covers the bottom buttons; ✕ */
 html.ds .undob{top:calc(env(safe-area-inset-top,0px) + 64px)!important;bottom:auto!important}
 html.ds .undob .ubx{min-width:44px;padding:0 10px;color:var(--c-bg)!important;opacity:.8;font-weight:700}
+.altrow select.field.sm{margin-top:6px;min-height:40px;font-size:14px;padding:4px 8px}
