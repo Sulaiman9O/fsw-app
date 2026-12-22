@@ -52,7 +52,8 @@ const PERMS=[
 const roleDef=(role,k)=>{if(role==='owner')return true;const p=PERMS.find(x=>x[0]===k);return !!(p&&p[role==='manager'?4:3]);};
 function permOf(u,k){if(!u)return false;if(u.role==='owner')return true;if(u.perm&&k in u.perm)return !!u.perm[k];return roleDef(u.role,k);}
 const perm=k=>permOf(S.user,k);
-const can={cost:()=>perm('cost'),discount:()=>perm('discount'),money:()=>perm('money'),del:()=>perm('del'),settings:()=>perm('settings'),invoice:()=>perm('invoice')};
+/* 2.45.1 (22 Dec 2026): costIn = may TYPE a cost (part page, supplier orders, receiving) — every user, the owner enters invoices through the workers; profit per job still needs cost */
+const can={costIn:()=>!!S.user||perm('cost'),cost:()=>perm('cost'),discount:()=>perm('discount'),money:()=>perm('money'),del:()=>perm('del'),settings:()=>perm('settings'),invoice:()=>perm('invoice')};
 const ROUTE_P={counter:'jobs',stkset:'settings',sale:'invoice',invstyle:'settings',inspj:'jobs',inspr:'jobs',pkgs:'settings',pkgwiz:'settings',pkg:'settings',quote:'jobs',checks:'checks',debts:'money',work:'jobs',job:'jobs',newjob:'jobs',inv:'jobs',cust:'cust',custd:'cust',money:'money',outw:'money',exp:'exp',close:'close',reports:'reports',stock:'stock',part:'stock',vendors:'vendors',po:'vendors',count:'count',settings:'settings',users:'settings',lists:'settings',menu:'settings',msgs:'settings',audit:'settings',slow:'stock',stockval:'cost',stocktools:'settings',arc:'settings'};
 const routeOk=r=>!ROUTE_P[r]||perm(ROUTE_P[r]);
 /* lookups */
@@ -104,4 +105,4 @@ const showCost=()=>can.cost()&&!!S.eye&&Date.now()-S.eye<120000;
 function eyeBtn(){return can.cost()?`<button class="eyeb${showCost()?' on':''}" data-eye title="Profit">${showCost()?'🙈':'👁'}</button>`:'';}
 const dueInvoices=()=>DB.jobs.filter(j=>isInvoiced(j)&&!j.returned&&jobTotals(j).due>0);
 const totalDue=()=>Math.round(dueInvoices().reduce((a,j)=>a+jobTotals(j).due,0)*1000)/1000;
-const lowParts=()=>DB.parts.filter(p=>isDrum(p)?drumLow(p):(+p.reorder||0)>0&&(+p.stock||0)<=(+p.reorder||0));   /* 2.45.0: drums by days of use */
+const lowParts=()=>DB.parts.filter(p=>isDrum(p)?drumLow(p):!p.replacedBy&&(+p.reorder||0)>0&&(+p.stock||0)<=(+p.reorder||0));   /* 2.45.0: drums by days of use · 2.45.1: a part replaced by a new number is not ordered */   /* 2.45.0: drums by days of use */

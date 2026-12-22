@@ -275,13 +275,15 @@ function freshJobAsk(){const j=byId('jobs',S.freshJ);if(!j||isInvoiced(j)||(j.pa
 /* 8 Dec 2026 (Sulaiman): a job with a service can't be invoiced while the customer is still «Walk-in» / no name — the name is asked right there,
    while the customer is still at the counter (8 of 10 walk-in invoices since 14 Nov had a service). Parts-only sales and re-issued invoices are not asked.
    A phone that belongs to a customer we already know offers to put the car under that customer. */
-function nameGate(j,go2){if(j.invEdit||j.inv)return false;if(!(j.items||[]).some(i=>i.k==='labour'))return false;let c=byId('customers',j.cust);if(c&&!isWalk(c))return false;
+function nameGate(j,go2){if(j.invEdit||j.inv||S._ckOk===j.id)return false;if(!(j.items||[]).some(i=>i.k==='labour'))return false;let c=byId('customers',j.cust);if(c&&!isWalk(c))return false;
   const v=vehOf(j);openSheet(`<h3>👤 ${T_('Customer name')}</h3><p class="hint">${T_('Write the customer’s name before the invoice, so the service reminder reaches him and you know him next time.')}</p>
    <input class="field" id="ngn" placeholder="${T_('Name')}" autocomplete="off"><input class="field" id="ngp" inputmode="tel" placeholder="${T_('Phone')}" value="${esc((c&&c.phone)||'')}" dir="ltr"><div id="ngm"></div>
-   <button class="btn" id="ngok" disabled>✓ ${T_('Save and continue')}</button>`,el=>{const n=el.querySelector('#ngn'),ph=el.querySelector('#ngp'),ok=el.querySelector('#ngok'),mb=el.querySelector('#ngm');
+   <button class="btn" id="ngok" disabled>✓ ${T_('Save and continue')}</button><button class="btn ghost" id="ngwalk">${T_('Continue as walk-in')}</button>`,el=>{const n=el.querySelector('#ngn'),ph=el.querySelector('#ngp'),ok=el.querySelector('#ngok'),mb=el.querySelector('#ngm');
    const chk=()=>{ok.disabled=n.value.trim().length<2;const f=custSug(ph.value,n.value).filter(x=>x.id!==(c&&c.id));mb.innerHTML=f.length?`<div class="sug"><div class="sh">🔎 ${T_('Already in the app · tap to use')}</div>${f.map(x=>`<button class="row" data-ngk="${x.id}"><div><b>${esc(x.name)}</b><span>${esc(x.phone||'')}</span></div><span class="v">›</span></button>`).join('')}</div>`:'';
      mb.querySelectorAll('[data-ngk]').forEach(b=>b.onclick=()=>{const kc=byId('customers',b.dataset.ngk);if(v)v.cust=kc.id;j.cust=kc.id;logJ(j,'Customer → '+kc.name);save();closeSheet();render();go2();});};
    n.oninput=chk;ph.oninput=chk;chk();setTimeout(()=>n.focus(),80);
+   /* 2.45.1 (22 Dec 2026): a walk-in can be closed without a name; a reminder says the oil reminder reaches nobody */
+   el.querySelector('#ngwalk').onclick=()=>{closeSheet();confirmSheet(T_('Continue without the customer’s name?')+'<br><small>'+T_('The oil reminder will not reach this customer.')+'</small>',T_('Continue as walk-in'),()=>{logJ(j,'Closed as walk-in (no name)');S._ckOk=j.id;go2();});};
    ok.onclick=()=>{const nm=n.value.trim();if(nm.length<2)return;if(!c){c={id:uid('c'),t:now()};DB.customers.push(c);j.cust=c.id;if(v)v.cust=c.id;}c.name=nm;const p2=ph.value.trim();if(p2)c.phone=p2;logJ(j,'Customer name · '+nm);save();closeSheet();render();go2();};});
   return true;}
 
