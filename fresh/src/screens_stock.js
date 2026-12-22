@@ -143,7 +143,9 @@ function partSheet(p,onSaved,forceNew,draft,opts){opts=opts||{};const DR=!!opts.
      let t=p;if(isNew){t={id:uid('p'),t:now(),stock:0};if(!DR)DB.parts.push(t);}
      const os=+t.stock||0,pse=$('#pst'),ns=pse?num(pse.value):os;
      if(!isNew&&!DR&&(Math.abs(num($('#ppr').value)-(+t.price||0))>0.0005))audit('price','Part '+t.name+': '+f3(t.price)+' → '+f3(num($('#ppr').value)));
-     Object.assign(t,{grade:$('#pcat').value==='Engine oil'?grade:t.grade,name:n,num:nm,cat:$('#pcat').value,unit,price:num($('#ppr').value),reorder:num($('#pro').value)});const pk=$('#ppk');if(pk){const n2=num(pk.value);if(n2>0)t.packL=n2;else delete t.packL;}const co=$('#pco');if(co)t.cost=num(co.value);
+     Object.assign(t,{grade:$('#pcat').value==='Engine oil'?grade:t.grade,name:n,num:nm,cat:$('#pcat').value,unit,price:num($('#ppr').value),reorder:num($('#pro').value)});const pk=$('#ppk');if(pk){const n2=num(pk.value);if(n2>0)t.packL=n2;else delete t.packL;}const co=$('#pco');if(co){const oc0=+t.cost||0;t.cost=num(co.value);
+       /* 2.45.2 (22 Dec 2026): a cost typed on the part page also fills its lines in supplier orders not received yet (those with no cost, or the old cost) — sushan typed it on the part and the order still said cost 0 */
+       if(t.cost>0&&t.cost!==oc0)(DB.pos||[]).forEach(o=>{if(o.status==='received')return;(o.items||[]).forEach(i=>{if(i.part===t.id&&!(+i.rec>0)&&(!(+i.cost>0)||Math.abs(+i.cost-oc0)<0.0005))i.cost=t.cost;});});}
      const g=id=>{const e=el.querySelector(id);return e?e.value.trim():undefined;};if(g('#ploc')!==undefined)t.loc=g('#ploc');if(g('#pfit')!==undefined)t.fits=g('#pfit');
      if(el.querySelector('#palt')&&DR){t.alts=w.alts.slice();}else if(el.querySelector('#palt')){const old=t.alts||[];t.alts=w.alts;old.filter(i=>!w.alts.includes(i)).forEach(i=>{const x=byId('parts',i);if(x)x.alts=(x.alts||[]).filter(y=>y!==t.id);});w.alts.forEach(i=>{const x=byId('parts',i);if(x){x.alts=x.alts||[];if(!x.alts.includes(t.id))x.alts.push(t.id);}});partReplSave(t,w,old);}
      if(el.querySelector('#pvp'))t.vprices=w.vprices;drumRead(el,t);
