@@ -171,7 +171,7 @@ async function sendInspReport(j){const c=custOf(j)||{},v=vehOf(j),I=j.insp;const
   const sent=()=>{logJ(j,'Inspection report sent');save();};
   if(invLinkOk()){toast(T_('Making the report link…'));
     const ok=await sendDocLink(c.phone,()=>docUploadLink('insp',inspReportHtml(j),INV_CSS+IR_CSS,{no:String(v.plate||j.no),job:j.id,title:I.name||''}),
-      url=>[`تقرير فحص سيارتك ${carName(v)}${v.plate?' ('+v.plate+')':''}`,`✅ سليم: ${cnt('ok')}   🟡 قريباً: ${cnt('warn')}   🔴 يحتاج الآن: ${cnt('bad')}`,'',`📋 التقرير كامل بالصور:`,url,'',DB.ws.name||''].join('\n'),
+      url=>[`تقرير فحص سيارتك ${carName(v)}${v.plate?' ('+v.plate+')':''}`,`✅ سليم: ${cnt('ok')}   🟡 قريباً: ${cnt('warn')}   🔴 يحتاج الآن: ${cnt('bad')}`,'',`📋 التقرير كاملاً:`,url,'',DB.ws.name||''].join('\n'),
       url=>{j.inspLink=url;sent();});
     if(ok)return;}
   shareText(c.phone,inspReportText(j));sent();}
