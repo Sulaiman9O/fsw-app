@@ -46,7 +46,7 @@ function register(server, opts = {}) {
     if (!j) return out({ found: false });
     const T = D.jobTotals(j), P = owner ? D.jobProfit(j) : null;
     return out({ ...jobRow(d, j), notes: j.notes || '',
-      lines: (j.items || []).map((i, k) => ({ line: k + 1, pending_approval: !!i.pend || undefined, type: i.k === 'part' ? 'part' : 'service', name: i.d, qty: +i.q || 0, unit: i.u || '', price: money(i.p), amount: money((+i.q || 0) * (+i.p || 0)), customer_part: !!i.custPart || undefined, outside: !!i.outside || undefined, ...(P && P.lines[k] || {}) })),
+      lines: (j.items || []).map((i, k) => ({ line: k + 1, pending_approval: !!i.pend || undefined, type: i.k === 'pkg' ? 'package' : i.k === 'part' ? 'part' : 'service', in_package: !!(i.inPkg || i.pkgx) || undefined, name: i.d, qty: +i.q || 0, unit: i.u || '', price: money(i.p), amount: money((+i.q || 0) * (+i.p || 0)), customer_part: !!i.custPart || undefined, outside: !!(i.outside || (i.out && i.out.who)) || undefined, ...(P && P.lines[k] || {}) })),
       parts: T.parts, labour: T.labour, discount: T.disc, total: T.total,
       profit: P ? { ...P.sum, counted: D.isInvoiced(j) ? undefined : 'not invoiced yet — not in sales' } : undefined,
       payments: (j.pays || []).map(p => ({ method: p.m, amount: money(p.amt), at: D.omanTime(p.t), refund: !!p.refund || undefined })),
