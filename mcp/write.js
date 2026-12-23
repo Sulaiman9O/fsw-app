@@ -22,7 +22,7 @@ function unsignPv(t) {
 class Say extends Error { constructor(msg, extra) { super(msg); this.extra = extra; } }
 const out = o => ({ content: [{ type: 'text', text: JSON.stringify(o, null, 1) }] });
 const f3 = x => Math.round((+x || 0) * 1000) / 1000;
-const LISTS = ['jobs', 'customers', 'vehicles', 'parts', 'services', 'reminders'];
+const LISTS = ['jobs', 'customers', 'vehicles', 'parts', 'services', 'reminders', 'pkgs', 'canned', 'insp'];
 async function snapshotData(fresh) { if (fresh) D.forget(); const d = await D.db(); const o = Object.assign({}, d.kv); for (const k of LISTS) o[k] = d[k]; o.ws = d.ws; return o; }
 
 /* ---------- helpers inside the app ---------- */
@@ -31,8 +31,61 @@ const nDig = s => String(s || '').replace(/\D/g, '');
 function jobByNo(E, no) { const j = E.DB.jobs.find(x => +x.no === +no && !x.deleted); if (!j) throw new Say('No job card #' + no); return j; }
 function carTxt(E, j) { const v = E.vehOf(j) || {}; return [E.carName(v), v.plate].filter(Boolean).join(' · '); }
 function custTxt(E, j) { const c = E.custOf(j) || {}; return c.name || 'Walk-in'; }
-function linesOf(E, j) { return (j.items || []).map((i, k) => ({ line: k + 1, type: i.k === 'part' ? 'part' : 'service', name: i.d, qty: +i.q || 0, price: f3(i.p), amount: f3((+i.q || 0) * (+i.p || 0)), pending: !!i.pend || undefined })); }
+/* work done outside, as the app keeps it: the line's own «From outside» tick (it.outside + it.cost = what we pay each), or a
+   service the owner set up as done by another workshop (it.out: pass = not our sale, share = we keep amt, pay = we pay amt) */
+const isOut = i => !!(i.outside || (i.out && i.out.who));
+function wePay(i) { const p = +i.p || 0, o = i.out; if (!(o && o.who)) return +i.cost || 0; return o.mode === 'pass' ? p : o.mode === 'share' ? Math.max(0, p - (+o.amt || 0)) : (+o.amt || 0); }
+function outsideView(i) { return isOut(i) ? { outside: true, done_by: (i.out && i.out.who) || undefined, we_pay_each: f3(wePay(i)), line_profit: f3((+i.q || 0) * ((+i.p || 0) - wePay(i))) } : {}; }
+function setOutside(it, on, cost) {
+  if (it.k === 'pkg' || it.inPkg || it.pkgx) throw new Say('«' + it.d + '» is part of a package: it cannot be marked as outside work.');
+  if (it.k === 'part' && it.ref) throw new Say('«' + it.d + '» is a stock part. For a part bought outside add a custom line with outside.');
+  if (!on) { delete it.outside; delete it.cost; delete it.costSet; it.out = null; return; }
+  const c = cost != null ? cost : +it.p || 0;   /* the app's own rule: we paid the same as the price = no profit */
+  if (it.out && it.out.who) { if (cost != null || it.out.mode !== 'pass') it.out = { ...it.out, mode: 'pay', amt: c }; }   /* keeps what we owe that workshop */
+  else { it.outside = true; it.cost = c; it.costSet = 1; }
+}
+function linesOf(E, j) { return (j.items || []).map((i, k) => ({ line: k + 1, type: i.k === 'pkg' ? 'package' : i.k === 'part' ? 'part' : 'service', in_package: !!(i.inPkg || i.pkgx) || undefined, name: i.d, qty: +i.q || 0, price: f3(i.p), amount: f3((+i.q || 0) * (+i.p || 0)), ...outsideView(i), pending: !!i.pend || undefined })); }
 const STG = { estimate: 'Estimate', new: 'New', work: 'Working', ready: 'Ready', done: 'Done' };
+
+/* all-in-one services, from the three places the app has them: Packages (fixed price by car), Canned jobs (a saved set of
+   lines) and the app's «Usual oil change» (labour + the car's own filter + its usual oil and litres) */
+const USUAL_OIL = 'Usual oil change';
+function packagesFor(E, v) {
+  const L = [];
+  (E.DB.pkgs || []).filter(p => p.on !== false && (p.tiers || []).length).forEach(p => { const F = E.pkgFor(p, v); if (F.none) return;
+    L.push({ pkg: p, name: p.name, ar: p.ar || '', show: { type: 'package', name: p.name, name_ar: p.ar || undefined, price: F.tier ? f3(E.pkgPrice(p, F.tier).price) : undefined, problem: F.need ? 'the engine of this car is not known in ShopFlo' : undefined, addons: (p.addons || []).length ? p.addons.map(a => ({ name: a.name, price: f3(a.price) })) : undefined } }); });
+  (E.DB.canned || []).forEach(c => L.push({ canned: c, name: c.name, ar: '', show: { type: 'package', name: c.name, price: f3((c.items || []).reduce((s, i) => s + (+i.q || 0) * (+i.p || 0), 0)), contains: (c.items || []).map(i => i.d) } }));
+  if (!E.isEV(v)) L.push({ usual: true, name: USUAL_OIL, ar: 'تغيير الزيت المعتاد', show: { type: 'package', name: USUAL_OIL, contains: ['oil change labour', 'the oil filter of this car', 'its usual oil and litres'] } });
+  return L;
+}
+function findPackage(E, v, q) {
+  const all = packagesFor(E, v), nq = E.normQ(q), choices = all.map(x => x.show);
+  const hit = all.filter(x => E.normQ(x.name).includes(nq) || E.normQ(x.ar).includes(nq)), exact = hit.filter(x => E.normQ(x.name) === nq || E.normQ(x.ar) === nq);
+  if (exact.length === 1) return exact[0]; if (nq && hit.length === 1) return hit[0];
+  const other = (E.DB.pkgs || []).find(p => nq && (E.normQ(p.name).includes(nq) || E.normQ(p.ar).includes(nq)));
+  throw new Say(hit.length > 1 ? '«' + q + '» matches more than one package — say which one' : other ? 'Package «' + other.name + '» does not fit this car (or is switched off). These do' : 'No package matches «' + q + '». These fit this car', { choices: nq && hit.length ? hit.map(x => x.show) : choices });
+}
+function addPackage(E, j, v, x, warn) {
+  if (x.qty != null || x.price != null || x.outside != null || x.cost != null) throw new Say('A package has its own price and quantities. Add it alone, then change a line or give a discount.');
+  const r = findPackage(E, v, x.item);
+  if (x.addons && x.addons.length && !r.pkg) throw new Say('«' + r.name + '» has no add-ons.');
+  if (r.pkg) {
+    const ids = (x.addons || []).map(n => { const L = (r.pkg.addons || []).filter(a => E.normQ(a.name).includes(E.normQ(n)) || E.normQ(a.ar).includes(E.normQ(n))); if (L.length !== 1) throw new Say('Add-on «' + n + '» is not clear for package «' + r.name + '»', { choices: (r.pkg.addons || []).map(a => ({ name: a.name, price: f3(a.price) })) }); return L[0].id; });
+    const B = E.pkgBuild(r.pkg, v, { addons: ids });
+    if (B.need) throw new Say('The engine of this car is not known in ShopFlo, and the price of «' + r.name + '» depends on it. Set the engine on the car first.');
+    if (B.missing) throw new Say('Package «' + r.name + '» cannot be built for this car — ShopFlo does not know: ' + B.missing.join(', '));
+    if (!E.pkgApply(j, v, { id: r.pkg.id, addons: ids })) throw new Say('Package «' + r.name + '» does not fit this car.');
+    B.short.forEach(n => warn.push('Not enough in stock: ' + n));
+  } else if (r.canned) {
+    r.canned.items.forEach(i => j.items.push({ ...i, by: E.S.user.name })); E.logJ(j, 'Added ' + r.canned.name);
+  } else {
+    if (j.items.some(i => i.grp === 'rxoil')) throw new Say('This job already has the usual oil change. Change its lines instead.');   /* the app would replace them, and lose an oil the worker chose */
+    const n = j.items.length, R = E.applyOilRecipe(j, E.DB.ws.rxMode || 'usual');
+    if (!R || j.items.length === n) throw new Say(R ? 'This job already has the oil change, filter and oil.' : 'ShopFlo does not know the usual oil change of this car.');
+    if (!R.filter) warn.push('ShopFlo does not know the oil filter of this car — not added'); if (!R.oil) warn.push('ShopFlo does not know the usual oil of this car — not added');
+    j.items.slice(n).filter(i => i.k === 'part').forEach(i => { const p = E.byId('parts', i.ref); if (p && (+p.stock || 0) < (+i.q || 0) - 0.0001) warn.push('Not enough in stock: ' + p.name); });
+  }
+}
 
 function findItem(E, v, q, kind) {
   const nq = E.normQ(q); if (!nq) throw new Say('Empty item name');
@@ -48,25 +101,50 @@ function findItem(E, v, q, kind) {
 const addSchema = z.array(z.object({
   item: z.string().describe('Service or part name as in ShopFlo (or part number). Partial names work if only one matches.'),
   qty: z.number().positive().optional(), price: z.number().min(0).optional().describe('Leave out to use the list price'),
-  type: z.enum(['service', 'part']).optional(), custom: z.boolean().optional().describe('true = a line not in the lists (then type and price are required)')
+  type: z.enum(['service', 'part', 'package']).optional().describe('package = an all-in-one service kept in ShopFlo (a package, a canned job, or «Usual oil change» = labour + this car\'s filter + its usual oil and litres). If the name does not match, the answer lists the packages that fit this car with their prices'),
+  addons: z.array(z.string()).optional().describe('Only for a package: names of its add-ons to include'),
+  outside: z.boolean().optional().describe('true = done (or bought) outside the workshop, e.g. Car Wash: use the existing service. Without cost there is no profit (we pay the same as the price)'),
+  cost: z.number().min(0).optional().describe('Only with outside: what we pay for each one, if it is not the same as the price'),
+  custom: z.boolean().optional().describe('true = a line not in the lists (then type and price are required)')
 })).optional();
 const editSchema = {
   add: addSchema,
   remove: z.array(z.number().int().positive()).optional().describe('Line numbers (from get_job) to take off'),
-  change: z.array(z.object({ line: z.number().int().positive(), qty: z.number().positive().optional(), price: z.number().min(0).optional() })).optional(),
+  change: z.array(z.object({ line: z.number().int().positive(), qty: z.number().positive().optional(), price: z.number().min(0).optional(),
+    outside: z.boolean().optional().describe('true = this line was done outside (no profit unless cost is given); false = done by us'), cost: z.number().min(0).optional().describe('Only with outside: what we pay for each one') })).optional().describe('Line numbers as in get_job, before anything is taken off'),
   discount: z.object({ amount: z.number().min(0).optional(), percent: z.number().min(0).max(100).optional(), on: z.enum(['all', 'labour']).optional(), remove: z.boolean().optional() }).optional(),
   km: z.number().int().min(0).optional(), notes: z.string().max(2000).optional(),
 };
+/* returns warnings to show with the preview */
 function applyEdits(E, j, a) {
+  const warn = []; j.items = j.items || [];
+  const at = n => { const it = j.items[n - 1]; if (!it) throw new Say('No line ' + n + ' on #' + j.no); return it; };
+  /* line numbers are the ones he saw: find every line before anything moves */
+  const gone = [...new Set(a.remove || [])].map(at), chg = (a.change || []).map(c => [c, at(c.line)]);
   const v = E.vehOf(j) || {}; const who = E.S.user.name;
-  if (a.remove && a.remove.length) {
-    [...new Set(a.remove)].sort((x, y) => y - x).forEach(n => { const it = j.items[n - 1]; if (!it) throw new Say('No line ' + n + ' on #' + j.no); j.items.splice(n - 1, 1); E.logJ(j, 'Removed ' + it.d); });
+  const heads = new Set(gone.filter(it => it.k === 'pkg').map(it => it.inst));
+  gone.forEach(it => { const inst = it.inPkg || it.pkgx; if (inst && !heads.has(inst)) throw new Say('«' + it.d + '» is inside a package. Take the whole package off, or change its quantity.'); });
+  if (gone.length) {
+    const g = new Set(gone); j.items = j.items.filter(it => !g.has(it) && ![it.inPkg, it.pkgx, it.ofPkg].some(i => i && heads.has(i)));   /* a package goes with all its lines, like in the app */
+    gone.forEach(it => E.logJ(j, (it.k === 'pkg' ? 'Package removed · ' : 'Removed ') + it.d));
   }
-  (a.change || []).forEach(c => { const it = j.items[c.line - 1]; if (!it) throw new Say('No line ' + c.line + ' on #' + j.no);
-    const was = (+it.q || 0) + ' × ' + E.f3(it.p); if (c.qty != null) it.q = c.qty; if (c.price != null) { it.p = c.price; it.lockP = true; }
-    E.logJ(j, 'Changed ' + it.d + ' ' + was + ' → ' + (+it.q || 0) + ' × ' + E.f3(it.p)); });
+  chg.forEach(([c, it]) => {
+    if (!j.items.includes(it)) throw new Say('Line ' + c.line + ' is being taken off, so it cannot be changed too.');
+    if (c.cost != null && c.outside !== true) throw new Say('cost is only for outside work: give outside true with it.');
+    if (it.k === 'pkg' || it.pkgx || (it.inPkg && c.price != null)) throw new Say('The price inside a package is fixed. Change the quantity of a line in it, or give a discount.');
+    const was = (+it.q || 0) + ' × ' + E.f3(it.p), noProfit = isOut(it) && Math.abs(wePay(it) - (+it.p || 0)) < 0.0005;
+    if (c.qty != null) it.q = c.qty; if (c.price != null) { it.p = c.price; it.lockP = true; }
+    if (it.inPkg) E.pkgExtras(j.items, it.inPkg);
+    if (c.outside != null) setOutside(it, c.outside, c.cost);
+    else if (noProfit && c.price != null) setOutside(it, true);   /* outside work with no profit stays with no profit */
+    if (c.qty != null || c.price != null) E.logJ(j, 'Changed ' + it.d + ' ' + was + ' → ' + (+it.q || 0) + ' × ' + E.f3(it.p));
+    if (c.outside != null) E.logJ(j, it.d + (c.outside ? ' · done outside' : ' · done by us'));
+  });
   (a.add || []).forEach(x => {
     let it;
+    if (x.cost != null && !x.outside) throw new Say('cost is only for outside work: give outside true with it.');
+    if (x.type === 'package') { addPackage(E, j, v, x, warn); return; }
+    if (x.addons && x.addons.length) throw new Say('Add-ons are only for a package.');
     if (x.custom) { if (!x.type || x.price == null) throw new Say('A custom line needs type (service/part) and price'); it = { k: x.type === 'part' ? 'part' : 'labour', d: x.item.trim(), q: x.qty || 1, u: '', p: x.price, by: who }; }
     else {
       const r = findItem(E, v, x.item, x.type);
@@ -74,15 +152,19 @@ function applyEdits(E, j, a) {
       else { const p = r.part; it = { k: 'part', ref: p.id, d: p.name, num: p.num, q: 1, u: p.unit === 'L' ? 'L' : '', p: +p.price || 0, cost: +p.cost || 0, by: who }; }
       if (x.qty) it.q = x.qty; if (x.price != null) { it.p = x.price; it.lockP = true; }
     }
-    j.items.push(it); E.logJ(j, 'Added ' + it.d + ' ' + (+it.q || 0) + ' × ' + E.f3(it.p));
+    if (x.outside) setOutside(it, true, x.cost);
+    j.items.push(it); E.logJ(j, 'Added ' + it.d + ' ' + (+it.q || 0) + ' × ' + E.f3(it.p) + (x.outside ? ' · done outside' : ''));
   });
   if (a.discount) { const d = a.discount;
     if (d.remove) { j.disc = 0; delete j.discPct; delete j.discOn; E.logJ(j, 'Discount removed'); }
-    else { if (d.percent != null) { j.discPct = d.percent; j.disc = 0; } else if (d.amount != null) { j.disc = d.amount; delete j.discPct; } else throw new Say('Discount needs amount or percent');
+    else { if (d.percent != null && d.amount != null) throw new Say('Discount: give an amount or a percent, not both.');
+      if (d.amount != null) { const T = E.jobTotals({ ...j, disc: 0, discPct: 0 }), max = d.on === 'labour' ? T.labour : T.total; if (d.amount > max + 0.0005) throw new Say('The discount ' + E.f3(d.amount) + ' is more than ' + (d.on === 'labour' ? 'the labour' : 'the job') + ' (' + E.f3(max) + ').'); }
+      if (d.percent != null) { j.discPct = d.percent; j.disc = 0; } else if (d.amount != null) { j.disc = d.amount; delete j.discPct; } else throw new Say('Discount needs amount or percent');
       if (d.on === 'labour') j.discOn = 'labour'; else delete j.discOn;
       E.logJ(j, 'Discount ' + (d.percent != null ? d.percent + '%' : E.f3(d.amount)) + (d.on === 'labour' ? ' on labour' : '')); } }
   if (a.km != null) { j.km = a.km; E.logJ(j, 'Km → ' + a.km); }
   if (a.notes != null) { j.notes = a.notes; E.logJ(j, 'Notes changed'); }
+  return warn.length ? warn : undefined;
 }
 function jobView(E, j) { const T = E.jobTotals(j); return { job_no: j.no, car: carTxt(E, j), customer: custTxt(E, j), stage: STG[j.stage] || j.stage, invoice_no: E.isInvoiced(j) ? j.inv.no : null,
   lines: linesOf(E, j), discount: T.disc, total: T.total, paid: T.paid, due: E.jobDue(j) || (E.isInvoiced(j) ? 0 : undefined) }; }
@@ -145,10 +227,10 @@ const TOKEN = z.string().optional().describe('Leave out the first time (you get 
 function register(server) {
   server.registerTool('open_job', {
     title: 'Open a job card',
-    description: 'Open a new job card, like «New car in» on the tablet. Find the car by plate; for a car not in ShopFlo give new_car and the customer (phone finds an existing customer, otherwise customer_name makes a new one). Lines can be added at once (same as edit_job add). Two steps: preview, then confirm_token after the owner says yes.',
+    description: 'Open a new job card, like «New car in» on the tablet. Find the car by plate; for a car not in ShopFlo give new_car and the customer (phone finds an existing customer, otherwise customer_name makes a new one). Lines can be added at once (same as edit_job add: services, parts, a package, outside work), and a discount. Two steps: preview, then confirm_token after the owner says yes.',
     inputSchema: { plate: z.string().optional(), phone: z.string().optional(), customer_name: z.string().optional(),
       new_car: z.object({ make: z.string(), model: z.string(), year: z.string().optional() }).optional(),
-      km: z.number().int().min(0).optional(), notes: z.string().max(2000).optional(), add: addSchema, even_if_open: z.boolean().optional().describe('Open another job even if the car already has an open one'), confirm_token: TOKEN },
+      km: z.number().int().min(0).optional(), notes: z.string().max(2000).optional(), add: addSchema, discount: editSchema.discount, even_if_open: z.boolean().optional().describe('Open another job even if the car already has an open one'), confirm_token: TOKEN },
     annotations: { title: 'Open a job card', ...W }
   }, wrap('open_job', (E, a) => {
     let v = null, newCust = false, newCar = false;
@@ -166,23 +248,23 @@ function register(server) {
     if (open && !a.even_if_open) throw new Say('This car already has an open job card #' + open.no + '. Edit that one, or ask again with even_if_open.');
     const j = E.newJobFor(v, a.km || 0);
     if (a.notes) j.notes = a.notes;
-    applyEdits(E, j, { add: a.add });
-    return { action: 'open job', new_customer: newCust || undefined, new_car: newCar || undefined, ...jobView(E, j), job_no_new: j.no };
+    const warnings = applyEdits(E, j, { add: a.add, discount: a.discount });
+    return { action: 'open job', warnings, new_customer: newCust || undefined, new_car: newCar || undefined, ...jobView(E, j), job_no_new: j.no };
   }));
 
   server.registerTool('edit_job', {
     title: 'Change a job card',
-    description: 'Change one job card: add services/parts (e.g. an oil and its litres), take lines off, change qty or price, set or remove a discount (amount or %, on everything or labour only), km, notes, and stage to working/ready. A closed (invoiced) job can be changed too: it keeps its invoice number, stock moves by the difference only, and if the customer has now paid too much the app records the give-back. Two steps: preview, then confirm_token after the owner says yes.',
+    description: 'Change one job card: add services/parts (e.g. an oil and its litres), add an all-in-one package (type package), mark work done outside such as Car Wash (outside: no profit unless cost is given; never make a new service for it), take lines off, change qty or price, set or remove a discount (amount or %, on everything or labour only), km, notes, and stage to working/ready. A closed (invoiced) job can be changed too: it keeps its invoice number, stock moves by the difference only, and if the customer has now paid too much the app records the give-back. Two steps: preview, then confirm_token after the owner says yes.',
     inputSchema: { job_no: z.number().int(), ...editSchema, stage: z.enum(['working', 'ready']).optional(), confirm_token: TOKEN },
     annotations: { title: 'Change a job card', ...W }
   }, wrap('edit_job', (E, a) => {
     const j = jobByNo(E, a.job_no); const before = jobView(E, j);
     const re = E.isInvoiced(j), wasDone = j.stage === 'done'; if (re) E.reopenInvoice(j);
-    applyEdits(E, j, a);
+    const warnings = applyEdits(E, j, a);
     if (a.stage) { if (re) throw new Say('A closed job has no working/ready stage.'); const s = a.stage === 'working' ? 'work' : 'ready'; if (j.stage !== s) { j.stage = s; E.logJ(j, STG[s]); } }
     /* a closed job whose car has already left stays done (more to pay = a debt), so its service reminder is made again */
     if (re) { E.issueInvoice(j); if (wasDone || E.jobDue(j) <= 0.0005) E.closeJob(j); }
-    return { action: 'edit job', closed_job_edited: re || undefined, before: { lines: before.lines.length, total: before.total, due: before.due }, after: jobView(E, j) };
+    return { action: 'edit job', warnings, closed_job_edited: re || undefined, before: { lines: before.lines.length, total: before.total, due: before.due }, after: jobView(E, j) };
   }));
 
   server.registerTool('close_and_pay', {

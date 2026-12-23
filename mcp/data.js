@@ -10,7 +10,7 @@ const WS = process.env.SHOPFLO_WS || '1PZCbieWzOMy7J6CPNKNBmOfAHb2';
 const ROOT = process.env.FIRESTORE_ROOT || 'https://firestore.googleapis.com/v1';   /* tests point this at a fake Firestore */
 const DBNAME = `projects/${PROJECT}/databases/(default)`;
 const BASE = `${ROOT}/${DBNAME}/documents`;
-const LISTS = ['jobs', 'customers', 'vehicles', 'parts', 'reminders', 'expenses', 'services', 'vendors'];
+const LISTS = ['jobs', 'customers', 'vehicles', 'parts', 'reminders', 'expenses', 'services', 'vendors', 'pkgs', 'canned', 'insp'];
 
 /* ---------- who reads: Cloud Run's own service account (read-only role) — no key file anywhere ---------- */
 let tokenFn;
