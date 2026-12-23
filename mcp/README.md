@@ -27,6 +27,7 @@
 - كلمة سر القراءة: ما تشوف أي تكلفة أو ربح (ولا في `sales_summary`).
 - فحص على البيانات الحقيقية بدون رفع (Cloud Shell): `node check-profit.js 2026-12-13 60.014`.
 - الاختبار: `node test/profit_test.js` (22 فحص)، و`node test/part_test.js` (13 فحص لـ`find_part`).
+- اختبار الخدمة من خارج والتخفيض والباقات: `node test/package_test.js` (34 فحص، بيانات وهمية).
 
 الحسابات منسوخة من كود التطبيق (`fresh/src/core.js`)، وانقارنت بأرقام التطبيق نفسه على البيانات الحقيقية، وطلعت نفسها.
 
@@ -87,4 +88,3 @@ node test/flow.js
 1. شغّل `node test/fakefs.js backup.json 9099`.
 2. شغّل السيرفر مع `FIRESTORE_ROOT=http://localhost:9099/v1` و`ENABLE_WRITE=1`.
 3. شغّل `node test/write_test.js`. النتيجة: 30 فحص نجحت.
-4. `node test/package_test.js`: الخدمة من خارج والتخفيض والباقات (34 فحص، بيانات وهمية، يشتغل بروحه).
