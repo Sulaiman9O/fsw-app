@@ -76,8 +76,8 @@ function payNow(j){const T=jobTotals(j);if(!(j.items||[]).length){toast('Add ser
 /* 2.46.1: on a phone a slow second press on «Close & take payment» landed on «Close, payment later» and made an unpaid invoice with
    no question. Ask first, with who and how much. Back is the lowest button, so the same finger never lands on «Yes». */
 function payLaterAsk(j){const T=jobTotals(j),c=byId('customers',j.cust)||{},v=byId('vehicles',j.veh);
-  const who=[c.name||T_('Walk-in'),carName(v)].filter(Boolean).map(esc).join(' · ');
-  openSheet(`<h3>${T_('Close without payment?')}</h3><p><b>${who}</b><br>${T_('Not paid yet')}: <b class="bad">${f3(T.due)} ${esc(T_(DB.ws.currency))}</b></p><p class="hint">${T_('An invoice is made and this amount stays as a debt on the customer.')}</p>
+  const who=[c.name||T_('Walk-in'),carName(v)].filter(Boolean).map(esc);
+  openSheet(`<h3>${T_('Close without payment?')}</h3><p dir="${I18N.lang==='ar'?'rtl':'ltr'}" style="unicode-bidi:isolate;text-align:start"><b style="display:block;unicode-bidi:isolate;direction:inherit;text-align:start">${who.map(x=>`<bdi>${x}</bdi>`).join(' · ')}</b><span style="display:block;unicode-bidi:isolate;direction:inherit;text-align:start">${T_('Not paid yet')}: <b class="bad"><bdi>${f3(T.due)} ${esc(T_(DB.ws.currency))}</bdi></b></span></p><p class="hint">${T_('An invoice is made and this amount stays as a debt on the customer.')}</p>
    <button class="btn" id="plok">${T_('Yes, payment later')}</button><button class="btn ghost" id="plback">${T_('Back')}</button>`,el=>{let done=false;
     el.querySelector('#plok').onclick=()=>{if(done||isInvoiced(j))return;done=true;issueInvoice(j);save();closeSheet();go('inv',{id:j.id});};
     el.querySelector('#plback').onclick=()=>payNow(j);});}
