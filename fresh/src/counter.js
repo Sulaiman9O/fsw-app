@@ -7,6 +7,12 @@ function newJobFor(v,km){const j={id:uid('j'),no:DB.ws.nextJob++,dev:(typeof syn
   const kn=num(km),last=+v.km||0;let carKm=kn>last;if(carKm&&last&&(kn>last*3||kn-last>150000)&&!confirm(T_('That is much more than the last km')+' ('+kmf(last)+'). '+T_('Save anyway?')))carKm=false;
   if(carKm)v.km=kn;else if(kn>last)j.km=kn;DB.jobs.push(j);S.freshJ=j.id;return j;}
 const openJobOf=v=>DB.jobs.filter(j=>j.veh===v.id&&!isInvoiced(j)&&j.stage!=='done'&&j.stage!=='estimate').sort((a,b)=>b.t-a.t)[0]||null;
+/* 26 Dec 2026 (Subaru #1279/#1280): «Same as last visit» and «Oil change» opened a second card while the first was still open, with no question;
+   the spare card was closed the next day as if the car had not paid. Every way to open a card now asks, like «New car in». */
+function openJobAsk(v,goNew){const o=v&&openJobOf(v);if(!o){goNew();return;}
+  openSheet(`<h3>${T_('This car already has an open job card')}</h3><p class="hint"><bdi dir="ltr">#${o.no}</bdi> · ${(o.items||[]).length} ${T_('items')} · ${f3(jobTotals(o).total)} · ${fmtD(o.t)}</p>
+   <button class="btn" id="ojo">🔧 ${T_('Open job')} <bdi dir="ltr">#${o.no}</bdi></button><button class="btn ghost" id="ojn">＋ ${T_('Open a new job card anyway')}</button>`,el=>{
+   el.querySelector('#ojo').onclick=()=>{closeSheet();go('job',{id:o.id});};el.querySelector('#ojn').onclick=()=>{closeSheet();goNew();};});}
 /* a price preview without touching the real jobs */
 function ctrPreview(v,fill){const t={id:'_ctr',veh:v.id,cust:v.cust,items:[],log:[],pays:[],disc:0};try{fill(t);}catch(e){return null;}return (t.items||[]).length?t:null;}
 function ctrFind(q){const n=lc(q).replace(/\s/g,'');if(n.length<2)return [];const dig=/^[\s+\d()-]+$/.test(q)?phoneKey(q):q.replace(/\D/g,'');/* +968 9… or 00968… finds 9… */
@@ -52,7 +58,7 @@ SCREENS.counter=m=>{const C=S.ctr||(S.ctr={q:'',vid:null,km:''});if(S.p&&S.p.vid
    <div class="two">${v.cust?`<button class="btn ghost" id="chist">📋 ${T_('History')}</button>`:'<span></span>'}${c.phone?`<button class="btn ghost" id="cwa">WhatsApp</button>`:'<span></span>'}</div>`;
   $('#cchg').onclick=()=>{C.vid=null;C.q='';render();};
   const km=$('#ckm');km.oninput=()=>{C.km=km.value;};
-  const start=fill=>estGuard(v,()=>{const j=newJobFor(v,C.km);if(fill)fill(j);save();C.km='';go('job',{id:j.id});S.hist=(S.hist||[]).filter(h=>h.r!=='counter');});
+  const start=fill=>openJobAsk(v,()=>estGuard(v,()=>{const j=newJobFor(v,C.km);if(fill)fill(j);save();C.km='';go('job',{id:j.id});S.hist=(S.hist||[]).filter(h=>h.r!=='counter');}));
   const ce=$('#cest');if(ce)ce.onclick=()=>{const e=estOf(v);if(!e)return;const x=num(C.km);if(x>0){e.km=x;if(x>(+v.km||0))v.km=x;}C.km='';estAgree(e,v);};
   const o1=$('#coj');if(o1)o1.onclick=()=>{const x=num(C.km);if(x>0){oj.km=x;if(x>(+v.km||0))v.km=x;save();}C.km='';go('job',{id:oj.id});};
   const r1=$('#crep');if(r1)r1.onclick=()=>start(j=>{repeatVisit(j,lv);});
