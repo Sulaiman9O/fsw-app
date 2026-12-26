@@ -29,7 +29,7 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1;};
  /* Close anyway */
  const j2=await ev(()=>{const j0=byId('jobs',S.p.id);const c={id:uid('c'),name:'Walk-in',phone:'',t:now()};DB.customers.push(c);const j=JSON.parse(JSON.stringify(j0));j.id=uid('j');j.no=DB.ws.nextJob++;j.cust=c.id;j.log=[];DB.jobs.push(j);save();go('job',{id:j.id});return j.id;});await W(300);
  await p.click('#jpay');await W(300);await p.click('#ckany');await W(300);ok(await ev(()=>!!document.querySelector('#pmlater')),'«Close anyway» → payment sheet');
- await p.click('#pmlater');await W(400);ok(await ev(id=>isInvoiced(byId('jobs',id))&&/Closed with missing: name, phone/.test(byId('jobs',id).log.map(x=>x[1]).join('|')),j2),'closed, and the job history says what was missing');
+ await p.click('#pmlater');await W(400);await p.click('#plok');await W(400);ok(await ev(id=>isInvoiced(byId('jobs',id))&&/Closed with missing: name, phone/.test(byId('jobs',id).log.map(x=>x[1]).join('|')),j2),'closed, and the job history says what was missing');
  /* sale without car: phone only */
  ok(await ev(()=>{const c={id:uid('c'),name:'Counter',phone:'',t:now()};DB.customers.push(c);const j={id:uid('j'),kind:'sale',cust:c.id,veh:'',items:[],stage:'new'};return jobMissing(j).map(x=>x[0]).join(',')==='phone';}),'sale without a car: only the phone');
  /* complete job: no line */

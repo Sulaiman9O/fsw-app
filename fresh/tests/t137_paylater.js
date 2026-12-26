@@ -12,7 +12,7 @@ const W=t=>new Promise(r=>setTimeout(r,t));
  /* clear old debts, make one job with items, invoice it "payment later" through the real buttons */
  const jid=await ev(l=>{DB.ws.lang=l;DB.jobs.forEach(j=>{if(isInvoiced(j)&&jobTotals(j).due>0){j.pays=j.pays||[];j.pays.push({m:'Cash',amt:jobTotals(j).due,t:now()-864e5,by:'x'});}});
    const j=DB.jobs.find(x=>!isInvoiced(x)&&x.stage!=='estimate'&&(x.items||[]).length&&!(x.items||[]).some(i=>i.pend));j.stage='work';save();lookApply();go('job',{id:j.id});return j.id;},lang);await W(400);
- await p.click('#jpay');await W(300);await p.click('#pmlater');await W(400);
+ await p.click('#jpay');await W(300);await p.click('#pmlater');await W(400);await p.click('#plok');await W(400);
  const due0=await ev(id=>jobDue(byId('jobs',id)),jid);ok(due0>0&&await ev(id=>isInvoiced(byId('jobs',id)),jid),tag+'invoiced, payment later: due '+due0);
  /* home: Not paid yet section with 💵 */
  await ev(()=>go('home'));await W(400);const home=await p.textContent('#main');

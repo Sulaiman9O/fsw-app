@@ -72,7 +72,16 @@ function payNow(j){const T=jobTotals(j);if(!(j.items||[]).length){toast('Add ser
       if(isCreditM(mth)){j.credit=now();logJ(j,'On credit (to pay later) · due '+f3(T2.due));audit('pay','On credit · invoice #'+j.inv.no+' · '+f3(T2.due));}
       else if(T2.due>0){j.pays.push({m:mth,amt:T2.due,t:now(),by:S.user.name});audit('pay','Payment '+f3(T2.due)+' '+mth+' · invoice #'+j.inv.no);logJ(j,'Paid '+f3(T2.due)+' · '+mth);}
       closeJob(j);save();closeSheet();go('inv',{id:j.id});toast(T_('Done ✓'));});
-    el.querySelector('#pmlater').onclick=()=>{issueInvoice(j);save();closeSheet();go('inv',{id:j.id});};});}
+    el.querySelector('#pmlater').onclick=()=>payLaterAsk(j);});}
+/* 2.46.1: on a phone a slow second press on «Close & take payment» landed on «Close, payment later» and made an unpaid invoice with
+   no question. Ask first, with who and how much. Back is the lowest button, so the same finger never lands on «Yes». */
+function payLaterAsk(j){const T=jobTotals(j),c=byId('customers',j.cust)||{},v=byId('vehicles',j.veh);
+  const who=[c.name||T_('Walk-in'),carName(v)].filter(Boolean).map(esc).join(' · ');
+  openSheet(`<h3>${T_('Close without payment?')}</h3><p><b>${who}</b><br>${T_('Not paid yet')}: <b class="bad">${f3(T.due)} ${esc(T_(DB.ws.currency))}</b></p><p class="hint">${T_('An invoice is made and this amount stays as a debt on the customer.')}</p>
+   <button class="btn" id="plok">${T_('Yes, payment later')}</button><button class="btn ghost" id="plback">${T_('Back')}</button>`,el=>{let done=false;
+    el.querySelector('#plok').onclick=()=>{if(done||isInvoiced(j))return;done=true;issueInvoice(j);save();closeSheet();go('inv',{id:j.id});};
+    el.querySelector('#plback').onclick=()=>payNow(j);});}
+Object.assign(AR_DICT,{'Close without payment?':'إقفال بدون دفع؟','An invoice is made and this amount stays as a debt on the customer.':'ستصدر فاتورة ويبقى هذا المبلغ ديناً على العميل.','Yes, payment later':'نعم، الدفع لاحقاً'});
 /* 2.42.2: an invoice not paid yet («pay later») gets the same bar: due + 💵 Take payment */
 (function(){const J=SCREENS.job;SCREENS.job=m=>{J(m);const j=byId('jobs',S.p&&S.p.id);if(!j||!isInvoiced(j)||!canPay())return;const d=jobDue(j);if(!(d>0.0005))return;
   const tot=m.querySelector('.jb-r.tot');const bar=document.createElement('div');bar.className='paybar due';

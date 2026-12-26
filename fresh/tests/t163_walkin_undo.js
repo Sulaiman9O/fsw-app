@@ -14,7 +14,7 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1;};
  await ev(()=>closeSheet());await W(200);ok(await ev(id=>!isInvoiced(byId('jobs',id))&&!/walk-in \(no name\)/.test(byId('jobs',id).log.map(x=>x[1]).join('|')),jid),'cancel → nothing done');
  await p.click('#jpay');await W(300);await p.click('#ngwalk');await W(300);await p.click('#cfy');await W(400);
  ok(await ev(()=>!!document.querySelector('#pmlater')&&!/Before closing/.test(document.querySelector('#sheet').innerText)),'confirmed → straight to payment (no second reminder)');
- await p.click('#pmlater');await W(400);ok(await ev(id=>isInvoiced(byId('jobs',id))&&/Closed as walk-in \(no name\)/.test(byId('jobs',id).log.map(x=>x[1]).join('|')),jid),'closed, written in the job history');
+ await p.click('#pmlater');await W(400);await p.click('#plok');await W(400);ok(await ev(id=>isInvoiced(byId('jobs',id))&&/Closed as walk-in \(no name\)/.test(byId('jobs',id).log.map(x=>x[1]).join('|')),jid),'closed, written in the job history');
  /* undo bar */
  const j2=await ev(()=>{const j0=DB.jobs.find(j=>!isInvoiced(j)&&j.stage!=='estimate'&&(j.items||[]).length>1)||(()=>{const v=DB.vehicles.find(x=>x.cust);const j={id:uid('j'),no:DB.ws.nextJob++,cust:v.cust,veh:v.id,stage:'work',items:[{k:'labour',d:'A',q:1,p:1,by:'S'},{k:'labour',d:'B',q:1,p:1,by:'S'}],disc:0,t:now(),log:[],pays:[]};DB.jobs.push(j);save();return j;})();go('job',{id:j0.id});return j0.id;});await W(400);
  const n0=await ev(id=>byId('jobs',id).items.length,j2);await ev(()=>{const r=document.querySelector('[data-i]');r&&r.dispatchEvent(new Event('contextmenu'));});
