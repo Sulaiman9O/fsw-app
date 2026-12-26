@@ -31,4 +31,16 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1;};
  if(process.env.SHOT){await A.evaluate(()=>go('home'));await W(A,400);await A.screenshot({path:process.env.SHOT+'_home.png'});}
  await A.evaluate(id=>{go('inv',{id});payCancel(byId('jobs',id),1);},jid);await W(A,500);await A.click('#cfy');await W(A,500);ok(await A.evaluate(id=>{go('home');return !document.querySelector('#paid2')&&byId('jobs',id).pays.length===1;},jid),'one payment cancelled: the warning is gone');
  ok(await A.evaluate(id=>{const j=JSON.parse(JSON.stringify(byId('jobs',id)));const T=jobTotals(j).total,P=a=>a.map(x=>({m:'Cash',amt:x,t:now()}));const c=a=>{j.pays=P(a);return paidTwice(j);};return !c([T/2,T/2])&&!c([T,0.094])&&!c([T+5,-5])&&!c([T])&&c([T,T])>0;},jid),'part payments, small rounding and money given back give no warning');
+ /* 3) both devices open a card for the same car before they sync: no question is possible, the mark comes after the sync */
+ const v2=await A.evaluate(()=>{const j=DB.jobs.find(j=>j.veh&&isInvoiced(j)&&Date.now()-j.t>3*864e5&&(j.items||[]).length&&!DB.jobs.some(o=>o.veh===j.veh&&Date.now()-o.t<2*864e5));return j.veh;});
+ await A.evaluate(()=>syncStop());await B.evaluate(()=>syncStop());
+ for(const p of [A,B]){await p.evaluate(v=>{closeSheet();S.ctr=null;go('home');go('counter',{vid:v});},v2);await W(p,600);await p.click('#crep');await W(p,600);}
+ const mine=p=>p.evaluate(v=>DB.jobs.filter(j=>j.veh===v&&!isInvoiced(j)&&j.stage!=='done').map(j=>j.id),v2);
+ ok((await mine(A)).length===1&&(await mine(B)).length===1&&!/already has an open/.test(await B.evaluate(()=>document.body.innerText)),'not synced: each device opens its own card, no question possible');
+ await A.evaluate(()=>{SYNC.on=false;syncStart();});await W(A,1500);await B.evaluate(()=>{SYNC.on=false;syncStart();});await W(B,2500);await W(A,1500);
+ const mark=p=>p.evaluate(()=>{go('home');return (document.querySelector('#twin')||{}).innerText||'';});
+ for(const [n,p] of [['A',A],['B',B]]){const ids=await mine(p);const t=await mark(p);const nos=await p.evaluate(i=>i.map(x=>'#'+byId('jobs',x).no),ids);ok(ids.length===2&&nos[0]!==nos[1]&&nos.every(x=>t.includes(x)),n+': after the sync Home names both cards '+nos.join(' '));}
+ if(process.env.SHOT){await W(A,300);await A.screenshot({path:process.env.SHOT+'_twin.png'});}
+ const two=await mine(A);ok(await A.evaluate(([a,c])=>{const x=byId('jobs',a);issueInvoice(x);x.pays.push({m:'Cash',amt:jobTotals(x).due,t:now(),by:'S'});closeJob(x);save();go('job',{id:c});return /already closed/.test((document.querySelector('#twin')||{}).innerText||'');},two),'one card paid, the other still open: its page says the car was already closed for the same amount');
+ ok(await A.evaluate(c=>{byId('jobs',c).items.push({k:'labour',d:'Other work',q:1,p:4});save();go('job',{id:c});return !document.querySelector('#twin');},two[1]),'other work, another total: no mark');
  ok(!errs.length,'no page errors '+errs.join(' | '));await b.close();})();
