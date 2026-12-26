@@ -62,7 +62,14 @@ function moveCar(v){const from=byId('customers',v.cust)||{};pickCust('🔁 '+T_(
     v.cust=to.id;(DB.reminders||[]).filter(r=>r.veh===v.id&&!r.sent).forEach(r=>r.cust=to.id);DB.jobs.filter(j=>j.veh===v.id&&!isInvoiced(j)).forEach(j=>j.cust=to.id);
     audit('customer','Car '+carName(v)+' '+(v.plate||'')+' moved from '+(from.name||'')+' to '+(to.name||''));CSTAT=null;save();toast(T_('Moved'));go('custd',{id:to.id});});},true);}
 (function(){const VS=vehSheet;window.vehSheet=vehSheet=function(cust,v,dr){VS(cust,v,dr);if(!v||!v.id)return;const el=$('#sheet');const ok=el&&el.querySelector('#vok');if(!ok)return;
-  const b=document.createElement('button');b.className='btn ghost';b.innerHTML='🔁 '+T_('Move this car to another customer');b.onclick=()=>{closeSheet();moveCar(v);};ok.after(b);};})();
+  const b=document.createElement('button');b.className='btn ghost';b.innerHTML='🔁 '+T_('Move this car to another customer');b.onclick=()=>{closeSheet();moveCar(v);};ok.after(b);
+  if(carCanDelete(v)){const d=document.createElement('button');d.className='btn ghost';d.id='vdelcar';d.innerHTML='🗑 '+T_('Delete this car');d.onclick=()=>{closeSheet();deleteCar(v);};b.after(d);}};})();
+/* delete a car added twice or by mistake. Only when it has no visits, estimates or reminders, so no history is ever lost. */
+function carCanDelete(v){return !!(v&&v.id&&can.del()&&!DB.jobs.some(j=>j.veh===v.id)&&!(DB.reminders||[]).some(r=>r.veh===v.id));}
+function deleteCar(v){if(!carCanDelete(v)){toast(T_('This car has visits or reminders. It cannot be deleted.'));return;}const c=byId('customers',v.cust)||{};
+  confirmSheet(`${T_('Delete')} <b>${esc(carName(v))}</b>${v.plate?' '+esc(v.plate):''} ${T_('from')} <b>${esc(c.name||'')}</b>?<br><small class="hint">${T_('It has no visits or reminders. This cannot be undone.')}</small>`,T_('Delete'),()=>{
+    if(!carCanDelete(v))return;DB.vehicles=DB.vehicles.filter(x=>x.id!==v.id);audit('delete','Car '+carName(v)+' '+(v.plate||'')+(v.vin?' '+v.vin:'')+' of '+(c.name||''));CSTAT=null;save();toast(T_('Deleted'));go('custd',{id:c.id});});}
+Object.assign(AR_DICT,{'Delete this car':'حذف السيارة','This car has visits or reminders. It cannot be deleted.':'على هذه السيارة زيارات أو تذكيرات، ولا يمكن حذفها.','It has no visits or reminders. This cannot be undone.':'لا توجد عليها زيارات أو تذكيرات. لا يمكن التراجع عن الحذف.'});
 /* merge two records of the same person: cars, visits and reminders go to the one you keep */
 function mergeSheet(c,other){const go2=o=>confirmSheet(`${T_('Merge')} <b>${esc(c.name||'')}</b> ${T_('into')} <b>${esc(o.name||'')}</b>?<br><small class="hint">${T_('Cars, visits and reminders of the first go to the second, and the first is removed. This cannot be undone.')}</small>`,T_('Merge'),()=>{
     DB.vehicles.filter(v=>v.cust===c.id).forEach(v=>v.cust=o.id);DB.jobs.filter(j=>j.cust===c.id).forEach(j=>j.cust=o.id);(DB.reminders||[]).filter(r=>r.cust===c.id).forEach(r=>r.cust=o.id);
