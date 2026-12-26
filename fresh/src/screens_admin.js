@@ -210,7 +210,7 @@ function wipeDataSheet(){if(!S.user||S.user.role!=='owner'){toast(T_('Only the o
     const bt=el.querySelector('#wdgo'),ty=el.querySelector('#wdty');const typed=()=>/^(delete|حذف|احذف)$/i.test(ty.value.trim());ty.oninput=()=>{bt.disabled=n>0||!typed();};tm=setInterval(()=>{n--;if(!document.body.contains(bt)){clearInterval(tm);return;}if(n<=0){clearInterval(tm);bt.disabled=!typed();bt.textContent=T_('Delete all data');}else bt.textContent=T_('Delete all data ({n})').replace('{n}',n).replace('{0}',n);},1000);
     bt.onclick=async()=>{if(bt.disabled||!typed())return;bt.disabled=true;closeSheet();wipeData();await flushNow();if(cl){try{await syncPushNow();}catch(e){}}toast('All data deleted');go('home');};});}
 function wipeData(){const b=blankDB(),keep=['v','ws','users','pcats','ecats','insp','canned','seenNews','sizes','hideMenu','mlists','custEng','spec','backups','openingCash','brandImg','pkgs'];
-  Object.keys(DB).forEach(k=>{if(keep.includes(k))return;if(k in b)DB[k]=b[k];else delete DB[k];});
+  S3.allow=1;Object.keys(DB).forEach(k=>{if(keep.includes(k))return;if(k in b)DB[k]=b[k];else delete DB[k];});
   DB.ws.nextJob=1;DB.ws.nextInv=DB.ws.invStart||1001;DB.ws.resetAt=Date.now();delete DB.ws.mainAt;
   audit('settings','All data deleted · '+((S.user&&S.user.name)||''));save();}
 /* ---------- USERS ---------- */

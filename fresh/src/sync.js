@@ -78,12 +78,24 @@ function syncHeld(){const H=SYNC.held||[];SYNC.held=[];let back=0;SYNC.force=1;
   try{H.forEach(k=>{const [c,id]=k.split('\u0001');
     if((c==='customers'&&DB.jobs.some(j=>j.cust===id&&unsent(j)))||(c==='vehicles'&&DB.jobs.some(j=>j.veh===id&&unsent(j)))){if(SYNC.last)SYNC.last.rec.delete(k);back++;}else applyRemote('rec',k,null);});}finally{SYNC.force=0;}
   if(back)setTimeout(syncPush,0);}
+/* 2.46.2: what another device sent goes INTO the record this device already holds, never instead of it. A screen or sheet that is open
+   (payment, item, notes) keeps a hold of that record: when it was replaced, a payment taken there was written on a dead copy and lost
+   (the app said «Done», the stock left, no invoice). Lines are matched the same way, so a price being typed lands on its line.
+   A line just added and not saved yet (neu) stays. */
+function recInto(cur,o){const J=JSON.stringify,isO=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  ['items','pays','log'].forEach(f=>{const a=cur[f],b=o[f];if(!Array.isArray(a)||!Array.isArray(b))return;const left=a.slice(),out=new Array(b.length);
+    b.forEach((n,i)=>{const s=J(n),x=left.findIndex(y=>J(y)===s);if(x>=0)out[i]=left.splice(x,1)[0];});
+    b.forEach((n,i)=>{if(out[i]!==undefined)return;const x=f==='items'?left.findIndex(y=>isO(y)&&isO(n)&&!y.neu&&(y.ref||'')===(n.ref||'')&&y.k===n.k&&y.d===n.d):-1;
+      if(x>=0){const y=left.splice(x,1)[0];Object.keys(y).forEach(q=>{delete y[q];});out[i]=Object.assign(y,n);}else out[i]=n;});
+    if(f==='items')left.forEach(y=>{if(y&&y.neu)out.push(y);});
+    a.splice(0,a.length,...out);o[f]=a;});
+  Object.keys(cur).forEach(f=>{delete cur[f];});Object.assign(cur,o);try{SNAPC.delete(cur);}catch(e){}return cur;}
 function applyRemote(t,k,v){
   if(t==='rec'&&v==null&&!SYNC.force){const c=k.split('\u0001')[0];if(c==='customers'||c==='vehicles'){(SYNC.held=SYNC.held||[]).push(k);return;}}
   /* deleted here while offline (not sent yet): this device's delete wins */
   if(SYNC.last&&(t==='rec'?SYNC.last.rec:SYNC.last.kv).get(k)==='\u0000gone')return;
   if(t==='rec'&&v!=null&&MERGE_C.includes(k.split('\u0001')[0])&&localDirty(t,k)){const [c,id]=k.split('\u0001');const arr=DB[c];const i=arr.findIndex(x=>String(x.id||x._k)===id);
-    try{const bs=SYNC.base&&SYNC.base[k];const m=recMerge(c,arr[i],JSON.parse(v),bs?JSON.parse(bs):null);if(m){arr[i]=m;SYNC.last.rec.set(k,v);if(SYNC.base){SYNC.base[k]=v;baseSave();}SYNC.mergeN=(SYNC.mergeN||0)+1;setTimeout(syncPush,0);return;}}catch(e){}}
+    try{const bs=SYNC.base&&SYNC.base[k];const m=recMerge(c,arr[i],JSON.parse(v),bs?JSON.parse(bs):null);if(m){recInto(arr[i],m);SYNC.last.rec.set(k,v);if(SYNC.base){SYNC.base[k]=v;baseSave();}SYNC.mergeN=(SYNC.mergeN||0)+1;setTimeout(syncPush,0);return;}}catch(e){}}
   /* while starting nothing is sent yet: a record changed here meanwhile (not a job/part, those are joined above) keeps this
      device's copy; it is sent right after the catch-up. */
   if(t==='rec'&&v!=null&&SYNC.status==='starting'&&!MERGE_C.includes(k.split('\u0001')[0])&&localDirty(t,k))return;
@@ -93,7 +105,7 @@ function applyRemote(t,k,v){
   if(t==='kv'&&(REC_KEYS.includes(k)||(k.startsWith('#order:')&&!REC_KEYS.includes(k.slice(7)))))return;
   if(SYNC.last){const m=t==='rec'?SYNC.last.rec:SYNC.last.kv;if(v==null)m.delete(k);else m.set(k,v);}
   if(t==='rec'){const [c,id]=k.split('\u0001');if(!REC_KEYS.includes(c))return;const arr=DB[c]=DB[c]||[];const i=arr.findIndex(x=>String(x.id||x._k)===id);
-    if(v==null){if(i>=0)arr.splice(i,1);}else{const o=JSON.parse(v);if(i>=0)arr[i]=o;else arr.push(o);}}
+    if(v==null){if(i>=0)arr.splice(i,1);}else{const o=JSON.parse(v);if(i>=0)recInto(arr[i],o);else arr.push(o);}}
   else if(k.startsWith('#order:')){const c=k.slice(7);if(v==null)return;const ids=JSON.parse(v),arr=DB[c]||[],by=new Map(arr.map(x=>[String(x.id||x._k),x]));
     const out=ids.map(id=>by.get(id)).filter(Boolean);arr.forEach(x=>{if(!ids.includes(String(x.id||x._k)))out.push(x);});DB[c]=out;}
   else{const val=v==null?undefined:JSON.parse(v);
@@ -137,21 +149,23 @@ const sinceGet=()=>{try{return +localStorage.getItem('ws_sync_since')||0;}catch(
 const sinceSet=()=>{try{localStorage.setItem('ws_sync_since',String(Date.now()));}catch(e){}};
 async function resetAt(){try{const r=await wsRef().collection('meta').doc('reset').get();return r.exists?(+((r.data()||{}).at)||0):0;}catch(e){return 0;}}
 /* the workshop was deleted from another device: this device's copy belongs to the deleted workshop, so it is removed too */
-async function wipeLocal(msg){syncStop();try{['ws_sync','ws_sync_seeded','ws_sync_last','ws_sync_ts','ws_sync_since','ws_sync_base','ws_sync_em'].forEach(k=>localStorage.removeItem(k));TSM=0;lastDrop();}catch(e){}
+async function wipeLocal(msg){syncStop();try{['ws_sync','ws_sync_seeded','ws_sync_last','ws_sync_ts','ws_sync_since','ws_sync_base','ws_sync_em'].forEach(k=>localStorage.removeItem(k));TSM=0;lastDrop();s3Forget();}catch(e){}
   try{await FBA.signOut();}catch(e){}try{localStorage.removeItem(KEY);}catch(e){}DB=blankDB();save();await flushNow();S.user=null;Object.assign(OB,{step:0,name:'',phone:'',addr:'',owner:'',pin:'',pin1:''});closeSheet();render();if(msg)toast(msg);}
 async function syncStart(){if(SYNC.on||!SYNC.user)return;SYNC.on=true;try{await SYNC.ready;}catch(e){}SYNC.status='starting';SYNC.last=null;SYNC.startSend=0;SYNC.startAt=Date.now();SYNC.stage='check';trail('sync','start');
+  /* back from the new sync (switched off again): the old «last sent» list is out of date, so take everything from online instead of sending old copies */
+  try{if(localStorage.getItem('ws_sync3_mig')==='1'){localStorage.removeItem('ws_sync3_mig');localStorage.removeItem('ws_sync_seeded');lastDrop();}}catch(e){}
   try{const ra=await resetAt();
     if(ra&&ra>sinceGet()&&DB.ws){await wipeLocal(T_('All data was deleted from another device. Sign in again or set up the workshop.'));return;}
-    const any=await wsRef().collection('kv').limit(1).get(),seeded=localStorage.getItem('ws_sync_seeded')==='1';
+    const any=await wsRef().collection('kv').limit(1).get(S3SRV),seeded=localStorage.getItem('ws_sync_seeded')==='1';
     if(any.empty){if(DB.ws){SYNC.last=null;SYNC.startSend=1;await syncPushNow();sinceSet();}}   /* online copy is empty: send everything from this device */
     else if(!seeded){await syncPull();sinceSet();}                              /* first time on this device: take the online data */
     else{SYNC.reload=0;try{SYNC.base=JSON.parse(localStorage.getItem('ws_sync_base')||'{}');}catch(e){SYNC.base={};}SYNC.last=await syncLoadLast();{let od=0,n=0;if(SYNC.last)SYNC.last.rec.forEach(v=>{n++;if(v==='\u0000old')od++;});trail('sync','start: last-sent copy '+(SYNC.last?n+' records, '+od+' changed here':'MISSING (all will be sent)')+' · storage '+lsKB()+' KB');}if(SYNC.reload){trail('sync','start: '+SYNC.reload+' records missing here, taking all again');tsReset();}SYNC.stage='catch-up';await syncCatchUp();SYNC.stage='send';SYNC.startSend=1;await syncPushNow();}
     localStorage.setItem('ws_sync_seeded','1');try{localStorage.setItem('ws_sync_em',SYNC.user.email||'');}catch(e){}
-    if(!SYNC.rescued)syncListen();SYNC.rescued=0;SYNC.status='ok';SYNC.stage='';trail('sync','started in '+Math.round((Date.now()-SYNC.startAt)/1000)+' s');}catch(e){SYNC.status='err';SYNC.err=String(e&&e.message||e);SYNC.stage='';trail('SYNC-ERR','start: '+SYNC.err);}
+    if(!SYNC.rescued)syncListen();SYNC.rescued=0;SYNC.status='ok';SYNC.stage='';trail('sync','started in '+Math.round((Date.now()-SYNC.startAt)/1000)+' s');}catch(e){SYNC.status='err';SYNC.err=String(e&&e.message||e);SYNC.stage='';trail('SYNC-ERR','start: '+SYNC.err);setTimeout(()=>{if(SYNC.on&&SYNC.status==='err'&&SYNC.user){SYNC.on=false;syncStart();}},8000);}
   try{if(S.r==='settings')render();}catch(e){}}
 /* on start: take what other phones changed while this one was closed BEFORE sending, so old copies do not overwrite newer ones */
 async function syncCatchUp(){const since=firebase.firestore.Timestamp.fromMillis(Math.max(0,tsGet()-120000));const me=syncDev();let n=0;
-  for(const t of ['kv','rec']){const q=await wsRef().collection(t).where('t','>',since).get();const L=SYNC.last&&SYNC.last[t];q.forEach(doc=>{const x=doc.data();if(x.t&&x.t.toMillis)tsSet(x.t.toMillis());if(x.d===me)return;if(L&&((L.get(x.k)==='\u0000old'&&x.k!=='ws'&&!MERGE_C.includes(String(x.k).split('\u0001')[0]))||L.get(x.k)==='\u0000gone'))return;/* changed here while offline: this phone's change is sent */applyRemote(t,x.k,x.del?null:x.v);n++;});}syncHeld();
+  for(const t of ['kv','rec']){const q=await wsRef().collection(t).where('t','>',since).get(S3SRV);const L=SYNC.last&&SYNC.last[t];q.forEach(doc=>{const x=doc.data();if(x.t&&x.t.toMillis)tsSet(x.t.toMillis());if(x.d===me)return;if(L&&((L.get(x.k)==='\u0000old'&&x.k!=='ws'&&!MERGE_C.includes(String(x.k).split('\u0001')[0]))||L.get(x.k)==='\u0000gone'))return;/* changed here while offline: this phone's change is sent */applyRemote(t,x.k,x.del?null:x.v);n++;});}syncHeld();
   trail('sync','catch-up got '+n);if(n){SYNC.got+=n;SYNC.gotAt=Date.now();const ch=fixDupNumbers();syncSaveLast();if(ch)syncPush();}}
 /* two phones can give the same invoice or job number while apart. The phone that made the later one renumbers its own. */
 function fixDupNumbers(){const me=syncDev();let ch=0;
@@ -163,7 +177,7 @@ function fixDupNumbers(){const me=syncDev();let ch=0;
   return ch;}
 function syncStop(){SYNC.on=false;syncUnlisten();if(SYNC.status!=='err')SYNC.status='off';}
 /* replace this phone's data with the online data */
-async function syncPull(){const d=blankDB();const kv=await wsRef().collection('kv').get(),rec=await wsRef().collection('rec').get();const by={};let mx=0;[kv,rec].forEach(q=>q.forEach(doc=>{const t=doc.data().t;if(t&&t.toMillis)mx=Math.max(mx,t.toMillis());}));
+async function syncPull(){const d=blankDB();const kv=await wsRef().collection('kv').get(S3SRV),rec=await wsRef().collection('rec').get(S3SRV);const by={};let mx=0;[kv,rec].forEach(q=>q.forEach(doc=>{const t=doc.data().t;if(t&&t.toMillis)mx=Math.max(mx,t.toMillis());}));
   rec.forEach(doc=>{const x=doc.data();if(x.del)return;const [c,id]=x.k.split('\u0001');(by[c]=by[c]||new Map()).set(id,JSON.parse(x.v));});
   kv.forEach(doc=>{const x=doc.data();if(x.del||x.k.startsWith('#order:'))return;d[x.k]=JSON.parse(x.v);});
   kv.forEach(doc=>{const x=doc.data();if(x.del||!x.k.startsWith('#order:'))return;const c=x.k.slice(7),m=by[c]||new Map(),ids=JSON.parse(x.v);d[c]=ids.map(id=>m.get(id)).filter(Boolean);m.forEach((o,id)=>{if(!ids.includes(id))d[c].push(o);});});
@@ -201,16 +215,16 @@ function syncSection(){
    <div class="two"><button class="btn ghost sm" id="syre">🔄 Sync now</button><button class="btn ghost sm" id="syout">Sign out</button></div>
    <label class="chk"><input type="checkbox" id="symst" ${DB.ws.mainStockOff?'':'checked'}> Daily update from the main system: take the stock too</label>${DB.ws.mainAt?`<p class="hint">Last daily update ${fmtDs(DB.ws.mainAt)}</p>`:''}`;}
 function syncBind(){const i=$('#syin');if(i)i.onclick=async()=>{const em=$('#syem').value.trim(),pw=$('#sypw').value;if(!em||!pw)return;if(!fbInit())return;
-    try{localStorage.setItem('ws_sync','1');const same=localStorage.getItem('ws_sync_em')===em&&localStorage.getItem('ws_sync_seeded')==='1'&&localStorage.getItem('ws_sync_last');
-      if(!same){['ws_sync_seeded','ws_sync_last','ws_sync_ts','ws_sync_base'].forEach(k=>localStorage.removeItem(k));TSM=0;lastDrop();sinceSet();}await FBA.signInWithEmailAndPassword(em,pw);audit('settings','Online sync signed in');toast('Signed in. Syncing…');}catch(e){$('#syer').textContent='Could not sign in: '+(e&&e.code||e);}};
+    try{localStorage.setItem('ws_sync','1');const same=localStorage.getItem('ws_sync_em')===em&&localStorage.getItem('ws_sync_seeded')==='1'&&(localStorage.getItem('ws_sync_last')||localStorage.getItem('ws_sync3_mig')==='1');
+      if(!same){s3Forget();['ws_sync_seeded','ws_sync_last','ws_sync_ts','ws_sync_base'].forEach(k=>localStorage.removeItem(k));TSM=0;lastDrop();sinceSet();}await FBA.signInWithEmailAndPassword(em,pw);audit('settings','Online sync signed in');toast('Signed in. Syncing…');}catch(e){$('#syer').textContent='Could not sign in: '+(e&&e.code||e);}};
   const ms=$('#symst');if(ms)ms.onchange=e=>{DB.ws.mainStockOff=!e.target.checked;save();};
   const r=$('#syre');if(r)r.onclick=async()=>{await syncPushNow();toast('Synced');render();};
   const o=$('#syout');if(o)o.onclick=()=>confirmSheet('Sign out of online sync on this phone? The data stays on the phone.','Sign out',async()=>{try{await syncPushNow();}catch(e){}localStorage.setItem('ws_sync','0');syncStop();await FBA.signOut();render();});}
 /* delete everything in this workshop's online space, then sign this phone out */
 async function syncWipeCloud(){if(!SYNC.user||!FBS)return 0;syncStop();let n=0;
-  for(const c of ['kv','rec']){for(;;){const q=await wsRef().collection(c).limit(400).get();if(q.empty)break;const bt=FBS.batch();q.forEach(d=>bt.delete(d.ref));await bt.commit();n+=q.size;}}
+  for(const c of ['kv','rec']){for(;;){const q=await wsRef().collection(c).limit(400).get(S3SRV);if(q.empty)break;const bt=FBS.batch();q.forEach(d=>bt.delete(d.ref));await bt.commit();n+=q.size;}}
   await wsRef().collection('meta').doc('reset').set({at:Date.now(),t:firebase.firestore.FieldValue.serverTimestamp(),d:syncDev()});
-  try{['ws_sync','ws_sync_seeded','ws_sync_last','ws_sync_ts','ws_sync_since','ws_sync_base','ws_sync_em'].forEach(k=>localStorage.removeItem(k));TSM=0;lastDrop();}catch(e){}
+  try{['ws_sync','ws_sync_seeded','ws_sync_last','ws_sync_ts','ws_sync_since','ws_sync_base','ws_sync_em'].forEach(k=>localStorage.removeItem(k));TSM=0;lastDrop();s3Forget();}catch(e){}
   SYNC.last=null;try{await FBA.signOut();}catch(e){}return n;}
 /* first screen of a new phone/tablet: join an existing workshop by signing in (no local workshop yet) */
 function joinSheet(){if(!fbInit()){toast('Online sync is not available');return;}
@@ -218,7 +232,7 @@ function joinSheet(){if(!fbInit()){toast('Online sync is not available');return;
     el.querySelector('#jgo').onclick=async()=>{const em=el.querySelector('#jem').value.trim(),pw=el.querySelector('#jpw').value,er=el.querySelector('#jer');if(!em||!pw)return;
       er.textContent='';const bt=el.querySelector('#jgo');bt.disabled=true;bt.textContent=T_('Signing in…');
       try{try{localStorage.setItem('ws_sync','0');}catch(e){}await SYNC.ready;await FBA.signInWithEmailAndPassword(em,pw);
-        const any=await wsRef().collection(typeof sync3On==='function'&&sync3On()?S3C('kv'):'kv').limit(1).get();
+        const any=await wsRef().collection(typeof sync3On==='function'&&sync3On()?S3C('kv'):'kv').limit(1).get(S3SRV);
         if(any.empty){await FBA.signOut();throw {code:T_('This account has no workshop online yet. Set up the workshop on the main phone and turn on online sync there first.')};}
         await syncPull();sinceSet();try{localStorage.setItem('ws_sync_seeded','1');localStorage.setItem('ws_sync','1');}catch(e){}
         closeSheet();SYNC.on=false;syncStart();audit('settings','Joined the workshop by online sign-in');toast('Signed in. Choose your name.');render();}

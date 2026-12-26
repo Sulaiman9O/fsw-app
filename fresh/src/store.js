@@ -89,12 +89,12 @@ async function storeInit(){const flag=(()=>{try{return localStorage.getItem('ws_
     try{const old=localStorage.getItem(KEY);if(old){localStorage.setItem(KEY+'_pre_sqlite',old);localStorage.removeItem(KEY);}localStorage.setItem('ws_store','sqlite');localStorage.setItem('ws_moved_at',String(Date.now()));}catch(e){}
     if(DB.ws){audit('settings','Data moved to the device database (SQLite) · '+countAll(DB)+' records');flushNow();}
   }catch(e){if(flag==='sqlite'){STORE.err='Device database error: '+(e&&e.message||e);}else{STORE.kind='local';STORE.last=null;}}}
-function save(){try{JBC=null;}catch(e){}clearTimeout(STORE.timer);STORE.timer=setTimeout(flushNow,150);}
-function flushNow(){clearTimeout(STORE.timer);
+function save(){try{JBC=null;}catch(e){}STORE.pend=1;clearTimeout(STORE.timer);STORE.timer=setTimeout(flushNow,150);}
+function flushNow(){clearTimeout(STORE.timer);STORE.pend=0;
   if(STORE.err)return STORE.q;
-  if(STORE.kind==='idb'){STORE.q=STORE.q.then(async()=>{const snap=snapshot();try{await idbWrite(STORE.last,snap);STORE.last=snap;}catch(e){toast('Could not save in this browser. Check the free space on the computer.');}}).catch(()=>{});return STORE.q;}
+  if(STORE.kind==='idb'){STORE.q=STORE.q.then(async()=>{const snap=STORE.snap?await STORE.snap():snapshot();try{await idbWrite(STORE.last,snap);STORE.last=snap;}catch(e){toast('Could not save in this browser. Check the free space on the computer.');}}).catch(()=>{});return STORE.q;}
   if(STORE.kind!=='sqlite'){try{const s=JSON.stringify(DB);localStorage.setItem(KEY,s);STORE.bytes=s.length;}catch(e){toast('Storage full. Make a locked backup now.');}return STORE.q;}
-  STORE.q=STORE.q.then(async()=>{const snap=snapshot();const set=diffSet(STORE.last,snap);if(!set.length)return;
+  STORE.q=STORE.q.then(async()=>{const snap=STORE.snap?await STORE.snap():snapshot();const set=diffSet(STORE.last,snap);if(!set.length)return;
     try{for(let i=0;i<set.length;i+=400)await sq('executeSet',{set:set.slice(i,i+400),transaction:true,isSQL92:true});STORE.last=snap;}
     catch(e){toast('Could not save to the device database. Try again.');}}).catch(()=>{});return STORE.q;}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNow();});

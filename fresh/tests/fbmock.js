@@ -9,16 +9,17 @@ function attach(ctx){return ctx.exposeBinding('__fbNode',async({page},op,a)=>{
     for(const L of listeners){const docs=ch.filter(c=>c.path.startsWith(L.coll+'/')&&(!L.since||c.d.t>L.since)).map(c=>({id:c.path.slice(L.coll.length+1),data:c.d}));if(docs.length)L.page.evaluate(([id,docs])=>window.__fbEmit&&window.__fbEmit(id,docs),[L.id,docs]).catch(()=>{});}return true;}
   if(op==='listen'){const id=++lid;listeners.push({id,page,coll:a.coll,since:a.since});const out=[];store.forEach((d,path)=>{if(path.startsWith(a.coll+'/')&&(!a.since||d.t>a.since))out.push({id:path.slice(a.coll.length+1),data:d});});return {id,docs:out};}
 });}
-const init=`(()=>{const node=(op,a)=>window.__fbNode(op,a);let user=JSON.parse(localStorage.getItem('__fbu')||'null');const authCbs=[];
+/* no internet: localStorage __fbOff = 1. Like the real library: a list asked for without {source:'server'} comes back EMPTY, not as an error */
+const init=`(()=>{const off=()=>localStorage.getItem('__fbOff')==='1';const node=async(op,a)=>{if(off()){if(op==='get'&&!a.server)return [];if(op==='get'||op.startsWith('tx'))throw new Error('client is offline');while(off())await new Promise(r=>setTimeout(r,150));}return window.__fbNode(op,a);};let user=JSON.parse(localStorage.getItem('__fbu')||'null');const authCbs=[];
  const TS=ms=>({toMillis:()=>ms});const wrap=d=>{const o=Object.assign({},d);if(typeof o.t==='number')o.t=TS(o.t);return o;};
  const mkDoc=x=>({id:x.id,ref:{path:x.path},data:()=>wrap(x.data),metadata:{hasPendingWrites:false}});
  const QS=(arr)=>({empty:!arr.length,size:arr.length,forEach:f=>arr.map(mkDoc).forEach(f),docChanges:()=>arr.map(x=>({type:'added',doc:mkDoc(x)}))});
- const emitters={};window.__fbEmit=(id,docs)=>{const f=emitters[id];if(f)f(QS(docs));};
+ const emitters={};window.__fbEmit=(id,docs)=>{if(off())return;const f=emitters[id];if(f)f(QS(docs));};
  function Coll(path,since,lim){return {path,doc:id=>Doc(path+'/'+id),where:(f,op,v)=>Coll(path,v.toMillis(),lim),limit:n=>Coll(path,since,n),
-   get:async()=>QS((await node('get',{coll:path,since,limit:lim})).map(x=>Object.assign(x,{path:path+'/'+x.id}))),
+   get:async o=>QS((await node('get',{coll:path,since,limit:lim,server:!!(o&&o.source==='server')})).map(x=>Object.assign(x,{path:path+'/'+x.id}))),
    onSnapshot:(cb,err)=>{let id=null,dead=false;node('listen',{coll:path,since}).then(r=>{id=r.id;emitters[id]=cb;if(!dead)cb(QS(r.docs));});return ()=>{dead=true;if(id)delete emitters[id];};}};}
  function Doc(path){const par=path.slice(0,path.lastIndexOf('/')),id=path.split('/').pop();return {path,id,collection:n=>Coll(path+'/'+n),
-   get:async()=>{const r=(await node('get',{coll:par})).find(x=>x.id===id);return {exists:!!r,id,data:()=>r?wrap(r.data):undefined};},
+   get:async()=>{const r=(await node('get',{coll:par,server:true})).find(x=>x.id===id);return {exists:!!r,id,data:()=>r?wrap(r.data):undefined};},
    set:async data=>{const d=Object.assign({},data);if(d.t&&d.t.__ts)d.t='__ts__';await node('commit',{writes:[{path,data:d}]});}};}
  const runTx=async fn=>{for(let i=0;i<20;i++){const reads=[],writes=[];const tx={get:async ref=>{const r=await node('txget',{path:ref.path});reads.push({path:ref.path,ver:r.ver});return {exists:!!r.d,id:ref.id,data:()=>r.d?wrap(r.d):undefined};},
      set:(ref,data)=>{const d=Object.assign({},data);if(d.t&&d.t.__ts)d.t='__ts__';writes.push({path:ref.path,data:d});}};const res=await fn(tx);if(!writes.length)return res;if(await node('txcommit',{reads,writes}))return res;}throw new Error('tx contention');};

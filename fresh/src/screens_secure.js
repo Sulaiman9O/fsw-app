@@ -25,10 +25,23 @@ function backupSheet(){openSheet(`<h3>⬇️ Make a backup</h3><p class="hint">T
       try{if(navigator.canShare&&navigator.canShare({files:[new File([txt],name)]})){await navigator.share({files:[new File([txt],name,{type:'application/json'})],title:name});toast('Locked backup ready');return;}}catch(e){}
       try{const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));l.download=name;l.click();toast('Locked backup saved');}catch(e){toast('Could not save the file');}
     }catch(e){btn.disabled=false;btn.textContent='🔒 Make locked backup';toast('Could not make the backup');}});}
-function restoreSheet(){openSheet(`<h3>⬆️ Restore a backup</h3><p class="hint">This replaces everything on this device.</p><input type="file" accept="application/json,.json" id="rf" class="field"><input class="field" id="rpw" type="password" placeholder="Backup password" autocomplete="off"><button class="btn" id="rok">Restore</button>`,el=>el.querySelector('#rok').onclick=async()=>{
+/* 2.46.2: with online sync, «replace everything» on one device rolled every device back to the day of the backup.
+   Now it only brings back records that are missing; what is here stays as it is. Reminders come back only with their job
+   (old ones would be sent to customers again); users, the activity log and stock movements are not touched. */
+const restoreShared=()=>{try{return !!(DB.ws&&(SYNC.user||localStorage.getItem('ws_sync')==='1'));}catch(e){return false;}};
+const RST_K=['customers','vehicles','jobs','parts','services','vendors','pos','expenses','closes','outPaid','canned','pkgs','photos','arc'];
+function restoreMissing(d){const out={};RST_K.forEach(k=>{if(!Array.isArray(d[k]))return;const has=new Set((DB[k]||[]).map(x=>String(x.id||x._k)));const L=d[k].filter(x=>x&&(x.id||x._k)&&!has.has(String(x.id||x._k)));if(L.length)out[k]=L;});
+  if(out.jobs){const ids=new Set(out.jobs.map(j=>j.id)),has=new Set((DB.reminders||[]).map(x=>String(x.id||x._k)));const R=(d.reminders||[]).filter(r=>r&&ids.has(r.job)&&!has.has(String(r.id||r._k)));if(R.length)out.reminders=R;}
+  return out;}
+function restoreAdd(M){let n=0;Object.keys(M).forEach(k=>{DB[k]=(DB[k]||[]).concat(M[k]);n+=M[k].length;});
+  DB.ws.nextJob=Math.max(+DB.ws.nextJob||1,DB.jobs.reduce((m,j)=>Math.max(m,+j.no||0),0)+1);DB.ws.nextInv=Math.max(+DB.ws.nextInv||1,DB.jobs.reduce((m,j)=>j.inv?Math.max(m,+j.inv.no||0):m,0)+1);CSTAT=null;return n;}
+function restoreSheet(){openSheet(`<h3>⬆️ Restore a backup</h3><p class="hint">${T_(restoreShared()?'Only what is missing is brought back. Nothing newer is deleted or changed, on any device.':'This replaces everything on this device.')}</p><input type="file" accept="application/json,.json" id="rf" class="field"><input class="field" id="rpw" type="password" placeholder="Backup password" autocomplete="off"><button class="btn" id="rok">Restore</button>`,el=>el.querySelector('#rok').onclick=async()=>{
     const f=$('#rf').files[0];if(!f){toast('Choose the backup file');return;}let o;try{o=JSON.parse(await f.text());}catch(e){toast('That is not a backup file');return;}
     let d=o;if(o.ws_backup===2){const pw=$('#rpw').value;if(!pw){toast('Type the backup password');return;}try{d=await decBackup(o,pw);}catch(e){toast('Wrong password');return;}}
     if(!d||!d.ws){toast('That is not a backup file');return;}
+    if(restoreShared()){const M=restoreMissing(d),nm={customers:'customers',vehicles:'cars',jobs:'jobs'};const cnt=k=>(M[k]||[]).length,tot=Object.values(M).reduce((a,x)=>a+x.length,0);
+      if(!tot){toast(T_('Nothing is missing. Everything in this backup is already here.'));return;}
+      confirmSheet(`${T_('Bring back what is missing?')}<br><small class="hint">${Object.keys(nm).map(k=>cnt(k)+' '+T_(nm[k])).join(' · ')} · ${tot-cnt('customers')-cnt('vehicles')-cnt('jobs')} ${T_('other records')}<br>${T_('Records you deleted after this backup come back too. Nothing newer is deleted or changed.')}</small>`,T_('Bring back'),()=>{const n=restoreAdd(M);audit('restore','Backup: '+n+' missing records brought back');save();closeSheet();render();toast(T_('Restored'));});return;}
     confirmSheet('Replace everything on this device with this backup?','Restore',()=>{DB=Object.assign(blankDB(),d);audit('restore','Backup restored ('+(o.ws_backup===2?'locked':'old unlocked')+' file)');save();S.user=null;render();toast('Restored');});});}
 /* ---------- import a services + parts list (replaces the ones on this device) ---------- */
 function catalogSheet(){if(!can.settings())return;openSheet(`<h3>📥 Import services and parts</h3><p class="hint">Choose the list file. It <b>replaces all services and all parts</b> on this device, test ones too. Old jobs and invoices keep their lines.</p><input type="file" accept="application/json,.json" id="cf" class="field"><div id="cfi"></div><button class="btn" id="cfok" disabled>Import</button>`,el=>{let cat=null;
@@ -54,9 +67,9 @@ function custImportSheet(){if(!can.settings())return;openSheet(`<h3>📥 ${T_('I
     o.jobs.forEach(j=>{j.items=Array.isArray(j.items)?j.items:[];j.pays=Array.isArray(j.pays)?j.pays:[];j.log=Array.isArray(j.log)?j.log:[];if(!STAGE[j.stage])j.stage=j.inv?'done':'new';j.disc=+j.disc||0;j.t=+j.t||now();if(!j.id)j.id=uid('j');});
     o.customers.forEach(c=>{c.name=c.name||'Customer';c.phone=c.phone||'';});o.vehicles.forEach(v=>{['make','model','year','plate','vin','engine'].forEach(k=>{v[k]=v[k]==null?'':String(v[k]);});});
     if(!o.maxJob)o.maxJob=o.jobs.reduce((m,j)=>Math.max(m,+j.no||0),0);if(!o.maxInv)o.maxInv=o.jobs.reduce((m,j)=>j.inv?Math.max(m,+j.inv.no||0):m,0);
-    DB.customers=o.customers;DB.vehicles=o.vehicles;DB.jobs=o.jobs;DB.reminders=o.reminders||[];
+    S3.allow=1;DB.customers=o.customers;DB.vehicles=o.vehicles;DB.jobs=o.jobs;DB.reminders=o.reminders||[];
     if(full){IMP_X.forEach(k=>{if(Array.isArray(o[k]))DB[k]=o[k];});(o.insp||[]).forEach(t=>{if(t&&t.name&&!DB.insp.some(x=>x.name===t.name||x.id===t.id))DB.insp.push(t);});
       (DB.expenses||[]).forEach(e=>{e.amt=+e.amt||0;e.t=+e.t||now();e.cat=e.cat||'Other';if(e.cat&&!DB.ecats.includes(e.cat))DB.ecats.push(e.cat);});}
     DB.ws.nextJob=Math.max(+DB.ws.nextJob||1,(+o.maxJob||0)+1);DB.ws.nextInv=Math.max(+DB.ws.nextInv||1,(+o.maxInv||0)+1);try{JBC=null;}catch(e){}
     audit('import','Imported '+o.customers.length+' customers, '+o.vehicles.length+' cars, '+o.jobs.length+' jobs'+(full?', '+(o.photos||[]).length+' pictures, '+(o.expenses||[]).length+' expenses, '+(o.arc||[]).length+' archive records':''));save();closeSheet();go('home');
-    undoBar('Imported '+o.customers.length+' customers and '+o.jobs.length+' jobs',()=>{DB.customers=old.customers;DB.vehicles=old.vehicles;DB.jobs=old.jobs;DB.reminders=old.reminders;DB.ws.nextJob=old.nextJob;DB.ws.nextInv=old.nextInv;DB.insp=old.insp;IMP_X.forEach(k=>DB[k]=old[k]);try{JBC=null;}catch(e){}save();render();});};});}
+    undoBar('Imported '+o.customers.length+' customers and '+o.jobs.length+' jobs',()=>{S3.allow=1;DB.customers=old.customers;DB.vehicles=old.vehicles;DB.jobs=old.jobs;DB.reminders=old.reminders;DB.ws.nextJob=old.nextJob;DB.ws.nextInv=old.nextInv;DB.insp=old.insp;IMP_X.forEach(k=>DB[k]=old[k]);try{JBC=null;}catch(e){}save();render();});};});}

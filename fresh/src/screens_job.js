@@ -43,7 +43,7 @@ SCREENS.job=m=>{
       if(!(p>0)&&!(a>0)){const had=+j.disc||+j.discPct;j.disc=0;delete j.discPct;delete j.discOn;if(had){audit('discount','Discount removed on #'+j.no);logJ(j,'Discount removed');}save();closeSheet();render();return;}
       j.discPct=p>0?p:0;j.disc=p>0?0:a;if(on==='labour')j.discOn='labour';else delete j.discOn;if(!j.discPct)delete j.discPct;
       const T2=jobTotals(j);audit('discount','Discount on #'+j.no+': '+(p>0?p+'%':f3(a))+where+' = '+f3(T2.disc));logJ(j,'Discount '+(p>0?p+'%':f3(a))+where+' = '+f3(T2.disc));save();closeSheet();render();};});};
-  $('#jnotes').onchange=e=>{j.notes=e.target.value;save();};
+  {let n0=j.notes||'';$('#jnotes').onchange=e=>{const v=e.target.value,c=j.notes||'';/* someone wrote another note meanwhile: keep both */j.notes=c!==n0&&c!==v&&c?(v?v+'\n'+c:c):v;n0=j.notes;if(v!==j.notes)e.target.value=j.notes;save();};}
   $$('[data-jph]').forEach(b=>b.onclick=()=>{const p=photoOf(b.dataset.jph);if(p)openSheet(`<img src="${p.img}" style="width:100%;border-radius:14px;background:#fff">`);});
   $('#jinsp').onclick=()=>{if(j.insp)inspSheet(j);else openSheet(`<h3>Choose a checklist</h3><div class="list">${DB.insp.map(t=>`<button class="row" data-ti="${t.id}"><div><b>${esc(t.name)}</b><span>${t.items.length} items</span></div><span class="v">›</span></button>`).join('')}</div>`,el=>el.querySelectorAll('[data-ti]').forEach(b=>b.onclick=()=>{const t=DB.insp.find(x=>x.id===b.dataset.ti);j.insp={name:t.name,items:t.items.slice(),r:{}};logJ(j,'Inspection started');save();inspSheet(j);}));};
   const se=$('#jsendest');if(se)se.onclick=()=>sendEstimate(j);
@@ -168,9 +168,10 @@ function editItemSheet(j,i,isNew,priceNow){
     let k=it.k;el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{k=b.dataset.k;el.querySelectorAll('[data-k]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
     el.querySelector('#eok').onclick=()=>{const d=$('#ed').value.trim();if(!d){toast('Type a name');return;}{const qv=$('#eq').value.trim(),pv=$('#ep')?$('#ep').value.trim():'';if(qv&&!(num(qv)>0)){toast(T_('Type the quantity'));return;}if(!$('#epd').checked&&pv&&(num(pv)<0||!/\d/.test(pv)||/[a-z\u0621-\u064a]/i.test(pv))){toast(T_('Type the price'));return;}}it.d=d;it.k=k;it.q=num($('#eq').value)||1;it.pend=$('#epd').checked;it.p=it.pend?0:num($('#ep').value);const ec=$('#ec'),eo0=$('#eo');if(ec&&!(eo0&&eo0.checked)){const nc=num(ec.value);if(Math.abs(nc-(+it.cost||0))>0.0005)it.costSet=1;it.cost=nc;}const eo=$('#eo');if(eo){it.outside=eo.checked;if(it.outside){const oc=$('#eoc').value.trim();it.cost=oc!==''&&num(oc)>=0?num(oc):(+it.p||0);it.costSet=1;}}
       if(!can.discount()&&it.ref){const base=it.k==='part'?(byId('parts',it.ref)||{}).price:null;if(base!=null&&it.p<+base-0.0005){it.p=+base;toast('Workers cannot lower prices');}}
+      if(!j.items.includes(it))j.items.push(it);/* the line was removed on another device while typing here: what was typed is kept */
       delete it.oldp;const neu=it.neu;logJ(j,(neu?'Added ':'Changed ')+d+(it.pend?' (price pending)':' '+f3(it.q*it.p))+(!neu&&(was.q!==+it.q||was.p!==+it.p||was.pend!==!!it.pend)?' (was '+was.q+' × '+(was.pend?'?':f3(was.p))+')':''));delete it.neu;save();closeSheet();render();if(!neu)jobUndo(j,before,d);};
-    el.querySelector('#edel').onclick=()=>{j.items.splice(i,1);logJ(j,'Removed '+(it.d||'item'));save();closeSheet();render();if(!it.neu)jobUndo(j,before,it.d);};
-    el.querySelector('[data-close]').onclick=()=>{if(it.neu)j.items.splice(i,1);closeSheet();render();};});
+    el.querySelector('#edel').onclick=()=>{{const x=j.items.indexOf(it);if(x>=0)j.items.splice(x,1);}logJ(j,'Removed '+(it.d||'item'));save();closeSheet();render();if(!it.neu)jobUndo(j,before,it.d);};
+    el.querySelector('[data-close]').onclick=()=>{if(it.neu){const x=j.items.indexOf(it);if(x>=0)j.items.splice(x,1);}closeSheet();render();};});
 }
 /* inspection */
 function inspSheet(j){const I=j.insp;
@@ -184,7 +185,7 @@ function makeInvoice(j){
   if(nameGate(j,()=>makeInvoice(j)))return;
   confirmSheet(`Make invoice for ${f3(T.total)} ${DB.ws.currency}?<br><small class="hint">Parts from stock will be taken out of the stock.</small>`,'Make invoice',()=>{issueInvoice(j);save();go('inv',{id:j.id});});
 }
-function issueInvoice(j){const T=jobTotals(j);
+function issueInvoice(j){if(isInvoiced(j))return;/* already closed (maybe on another device): never a second number or the stock out twice */const T=jobTotals(j);
     delete j.returned;const re=j.invEdit;j.inv={no:re?re.no:DB.ws.nextInv++,t:re&&re.t?re.t:now(),by:S.user.name,dev:(typeof syncDev==='function'?syncDev():'')};if(re){j.inv.edited=(+re.edited||0)+1;delete j.invEdit;}audit('invoice','Invoice #'+j.inv.no+' · '+f3(T.total)+' · '+carName(vehOf(j)));(j.items||[]).forEach(it=>{if(it.k==='part'&&!it.custPart&&!it.outside){if(!it.ref){const p0=partOfItem(it);if(p0)it.ref=p0.id;}const p=it.ref&&byId('parts',it.ref);if(p){/* 2.43.4: a stock part takes the part's cost NOW (the average after the latest receipts), unless the cost was typed by hand on this line; a re-issued edited invoice keeps its costs */if(!re&&!it.costSet&&+p.cost>0)it.cost=+p.cost;mv(p,-(+it.q||0),'Invoice #'+j.inv.no,j.id);}}});
     /* 2.43.4: a stock part with no cost shows as all profit — note it on the job and tell the owner */{const z=(j.items||[]).filter(it=>(it.k==='part'||it.outside)&&!it.custPart&&!(+it.cost>0)&&(+it.p||0)>0);if(z.length){logJ(j,'No cost: '+z.map(it=>it.d).join(', '));audit('price','Invoice #'+j.inv.no+' · part without cost: '+z.map(it=>it.d).join(', '));if(S.user&&S.user.role==='owner')setTimeout(()=>toast(T_('Part without cost — its profit will look too high')+': '+z[0].d),400);}}
     if(j.stage==='new'||j.stage==='work')j.stage='ready';if(j.stage==='done'){try{makeReminders(j);}catch(e){}}logJ(j,'Invoice #'+j.inv.no);}

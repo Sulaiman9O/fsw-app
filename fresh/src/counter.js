@@ -64,15 +64,20 @@ SCREENS.counter=m=>{const C=S.ctr||(S.ctr={q:'',vid:null,km:''});if(S.p&&S.p.vid
 
 /* the job card: total + "Close & take payment" always at the bottom, by the thumb (12 Dec 2026: it said «Invoice & pay», and staff
    thought it was only for customers who want an invoice — cars left paid but never closed, so not in profit or stock) */
+/* the job changed on another device while the payment sheet was open here: closed or deleted there, or another total */
+function payMoved(j,total){if(byId('jobs',j.id)!==j){closeSheet();toast(T_('This job was deleted on another device'));go('work');return true;}
+  if(isInvoiced(j)){closeSheet();toast(T_('This job was already closed on another device. Check the payment here.'));go('inv',{id:j.id});return true;}
+  if(Math.abs(jobTotals(j).total-total)>0.0005){payNow(j);toast(T_('The job changed on another device. Check the new total.'));return true;}
+  return false;}
 function payNow(j){const T=jobTotals(j);if(!(j.items||[]).length){toast('Add services or parts first');return;}if((j.items||[]).some(i=>i.pend)){toast('Some items have no price yet');return;}if(nameGate(j,()=>payNow(j)))return;
   openSheet(`<h3>✅ ${T_('Close the job')} · ${f3(T.total)} ${esc(DB.ws.currency)}</h3><p class="hint">${T_('How is the customer paying? The job is closed: it counts in sales and profit, and the parts are taken out of stock. Nothing is sent to the customer.')}</p>
    <div class="paym">${DB.ws.pay.map(p=>`<button class="btn${isCreditM(p)?' ghost':''}" data-pm="${esc(p)}">${esc(T_(p))}</button>`).join('')}</div>
    <button class="btn ghost" id="pmlater">${T_('Close, payment later')}</button>`,el=>{
-    el.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{const mth=b.dataset.pm;issueInvoice(j);const T2=jobTotals(j);
+    el.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{const mth=b.dataset.pm;if(payMoved(j,T.total))return;issueInvoice(j);const T2=jobTotals(j);
       if(isCreditM(mth)){j.credit=now();logJ(j,'On credit (to pay later) · due '+f3(T2.due));audit('pay','On credit · invoice #'+j.inv.no+' · '+f3(T2.due));}
       else if(T2.due>0){j.pays.push({m:mth,amt:T2.due,t:now(),by:S.user.name});audit('pay','Payment '+f3(T2.due)+' '+mth+' · invoice #'+j.inv.no);logJ(j,'Paid '+f3(T2.due)+' · '+mth);}
       closeJob(j);save();closeSheet();go('inv',{id:j.id});toast(T_('Done ✓'));});
-    el.querySelector('#pmlater').onclick=()=>{issueInvoice(j);save();closeSheet();go('inv',{id:j.id});};});}
+    el.querySelector('#pmlater').onclick=()=>{if(payMoved(j,T.total))return;issueInvoice(j);save();closeSheet();go('inv',{id:j.id});};});}
 /* 2.42.2: an invoice not paid yet («pay later») gets the same bar: due + 💵 Take payment */
 (function(){const J=SCREENS.job;SCREENS.job=m=>{J(m);const j=byId('jobs',S.p&&S.p.id);if(!j||!isInvoiced(j)||!canPay())return;const d=jobDue(j);if(!(d>0.0005))return;
   const tot=m.querySelector('.jb-r.tot');const bar=document.createElement('div');bar.className='paybar due';
