@@ -11,11 +11,15 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1;};
  const ctr=async()=>{await A.evaluate(v=>{closeSheet();S.ctr=null;go('home');go('counter',{vid:v});},vid);await W(A,500);};
  const open=()=>A.evaluate(v=>DB.jobs.filter(j=>j.veh===v&&!isInvoiced(j)&&j.stage!=='done'&&j.stage!=='estimate').map(j=>j.no),vid);
  const sheet=()=>A.evaluate(()=>(document.querySelector('#sheet')||{}).innerText||'');
- await ctr();await A.click('#crep');await W(A,500);const first=await open();ok(first.length===1&&!(await sheet()),'no open card: «Same as last visit» opens one, no question');
- for(const id of ['#crep','#coil','#cadd']){await ctr();if(!(await A.$(id))){ok(false,id+' is on the Counter');continue;}await A.click(id);await W(A,500);const t=await sheet();ok(/already has an open job card/.test(t)&&t.includes('#'+first[0])&&(await open()).length===1,id+': asks, no second card');}
+ await ctr();{const t=await A.evaluate(v=>{const lv=DB.jobs.filter(j=>j.veh===v&&(j.items||[]).length).sort((a,b)=>b.t-a.t)[0];return {t:document.querySelector('#crep').innerText,p:f3(jobTotals(lv).total),L:(lv.items.find(i=>i.u==='L')||{}).q};},vid);ok(t.t.includes(t.p)&&(!t.L||t.t.includes(t.L+' L')),'the button shows last time\'s price and the litres ('+t.p+(t.L?', '+t.L+' L':'')+')');}
+ if(process.env.SHOT){await A.evaluate(()=>{DB.ws.lang='ar';S.user.lang='ar';langApply();render();});await W(A,3500);await A.screenshot({path:process.env.SHOT+'_car_new.png'});await A.evaluate(()=>{DB.ws.lang='en';S.user.lang='en';langApply();render();});}
+ await A.click('#crep');await W(A,500);const first=await open();ok(first.length===1&&!(await sheet()),'no open card: «Same as last visit» opens one, no question');
+ await ctr();ok(await A.evaluate(()=>!!document.querySelector('#coj')&&!document.querySelector('#crep')&&!document.querySelector('#coil')),'open card: the car page shows that card only, no «Same as last visit» or «Oil change»');
+ if(process.env.SHOT){await A.evaluate(()=>{DB.ws.lang='ar';S.user.lang='ar';langApply();render();});await W(A,3500);await A.screenshot({path:process.env.SHOT+'_car_open.png'});await A.evaluate(()=>{DB.ws.lang='en';S.user.lang='en';langApply();render();});}
+ await A.click('#cadd');await W(A,500);{const t=await sheet();ok(/already has an open job card/.test(t)&&t.includes('#'+first[0])&&(await open()).length===1,'«Other work»: asks, no second card');}
  await A.click('#ojo');await W(A,500);ok(await A.evaluate(n=>S.r==='job'&&byId('jobs',S.p.id).no===n,first[0]),'«Open job» goes to the open card');
- await ctr();const bx=await (await A.$('#crep')).boundingBox();for(let i=0;i<4;i++){await A.mouse.click(bx.x+bx.width/2,bx.y+bx.height/2);await W(A,450);}ok((await open()).length===1,'4 slow presses in the same place: still one card');
- await ctr();await A.click('#crep');await W(A,500);await A.click('#ojn');await W(A,500);ok((await open()).length===2,'«Open a new job card anyway» still works');
+ await ctr();const bx=await (await A.$('#cadd')).boundingBox();for(let i=0;i<4;i++){await A.mouse.click(bx.x+bx.width/2,bx.y+bx.height/2);await W(A,450);}ok((await open()).length===1,'4 slow presses in the same place: still one card');
+ await ctr();await A.click('#cadd');await W(A,500);await A.click('#ojn');await W(A,500);ok((await open()).length===2,'«Open a new job card anyway» still works');
  await A.evaluate(v=>{DB.jobs.filter(j=>j.veh===v&&!isInvoiced(j)&&j.stage!=='done').slice(1).forEach(x=>{DB.jobs=DB.jobs.filter(j=>j!==x);});save();},vid);
  await ctr();await A.click('#cqp');await W(A,700);const qp=await A.$('[data-qp]');if(!qp)ok(false,'quick price has offers');else{await qp.click();await W(A,500);await A.click('#qok');await W(A,500);ok(/already has an open job card/.test(await sheet())&&(await open()).length===1,'quick price: asks too');}
  /* two devices */
