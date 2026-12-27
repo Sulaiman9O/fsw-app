@@ -48,7 +48,7 @@ const ONLY=process.argv[3]?new RegExp(process.argv[3]):null;
 
  /* ---------- payments ---------- */
  let J2;
- await step('invoice only, pay later; partial payment; then the rest by card',async()=>{J2=await openJob(1,50000);await addCustom('Labour A','labour',1,10);await p.click('#jpay');await W(100);await p.click('#pmlater');await W(150);
+ await step('invoice only, pay later; partial payment; then the rest by card',async()=>{J2=await openJob(1,50000);await addCustom('Labour A','labour',1,10);await p.click('#jpay');await W(100);await p.click('#pmlater');await W(150);await p.click('#plok');await W(150);
    await E(id=>go('inv',{id}),J2);await W(120);await p.click('[data-pay="Cash"]');await W(80);await p.fill('#jpa','4');await p.click('#jpok');await W(120);let T=await E(id=>jobTotals(byId('jobs',id)),J2);if(Math.abs(T.due-6)>1e-6)return {ok:false,note:'due after partial '+T.due};
    const card=await p.$('[data-pay="Card"]');if(!card)return {ok:false,note:'no Card button'};await card.click();await W(80);await p.click('#jpok');await W(120);T=await E(id=>jobTotals(byId('jobs',id)),J2);return {ok:T.due<=0.0005,note:'due '+T.due};});
  let J3;
