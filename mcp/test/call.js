@@ -1,0 +1,3 @@
+const B=process.env.B||'http://localhost:8787',tok=require('fs').readFileSync('/tmp/mcp_tok','utf8');
+module.exports=async(name,args={})=>{const r=await fetch(B+'/mcp',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',Authorization:'Bearer '+tok},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})});const j=await r.json();if(j.error||j.result.isError)return {ERROR:j.error||j.result.content[0].text};return JSON.parse(j.result.content[0].text);};
+if(require.main===module)(async()=>{const o=await module.exports(process.argv[2],JSON.parse(process.argv[3]||'{}'));console.log(JSON.stringify(o,null,1).slice(0,+process.argv[4]||1500));})();
