@@ -15,6 +15,8 @@ const out = o => ({ content: [{ type: 'text', text: JSON.stringify(o, null, 1) }
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
 
+const drum = (d, p) => { if (!D.isDrum(p)) return {}; const n = D.drumDays(d, p); return { drum_litres: +p.drumL, full_drums_in_store: +p.store || 0, days_left: isFinite(n) ? Math.max(0, Math.floor(n)) : undefined }; };
+
 function register(server, opts = {}) {
   const owner = !!opts.owner;   /* cost and profit: owner sign-in only, never the read-only one */
   server.registerTool('list_jobs', {
@@ -133,22 +135,23 @@ function register(server, opts = {}) {
 
   server.registerTool('low_stock', {
     title: 'Stock running low',
-    description: 'Parts at or below their reorder level (the app\'s «low stock»), plus any part with stock below zero (sold before it was received in the app).',
+    description: 'What to order, by the same rule as the app\'s «To order»: parts at or below their reorder level, oil drums that will not last. A part replaced by a new factory number is not ordered: it is listed apart in replaced_not_ordered. Also any part with stock below zero (sold before it was received in the app). For the stock of any other part use find_part.',
     inputSchema: {},
     annotations: { title: 'Low stock', ...RO }
   }, async () => {
     const d = await D.db();
-    const row = p => ({ name: p.name, number: p.num || '', stock: +p.stock || 0, reorder_at: +p.reorder || 0, unit: p.unit || '', category: p.cat || '' });
-    const low = d.parts.filter(p => (+p.reorder || 0) > 0 && (+p.stock || 0) <= (+p.reorder || 0) && !/DUPLICATE/i.test(p.name));
+    const row = p => ({ name: p.name, number: p.num || '', stock: +p.stock || 0, reorder_at: +p.reorder || 0, unit: p.unit || '', category: p.cat || '', ...drum(d, p), ...D.partLinks(d, p) });
+    const low = d.parts.filter(p => D.isLow(d, p) && !/DUPLICATE/i.test(p.name));
+    const old = d.parts.filter(p => p.replacedBy && !D.isDrum(p) && D.atReorder(p) && !/DUPLICATE/i.test(p.name));
     const neg = d.parts.filter(p => (+p.stock || 0) < 0 && !/DUPLICATE/i.test(p.name));
-    return out({ low_count: low.length, low: low.sort((a, b) => (a.stock - a.reorder) - (b.stock - b.reorder)).map(row), below_zero: neg.map(row),
+    return out({ low_count: low.length, low: low.sort((a, b) => (a.stock - a.reorder) - (b.stock - b.reorder)).map(row), replaced_not_ordered: old.map(row), below_zero: neg.map(row),
       note: 'ShopFlo has no separate appointments; parts with no reorder level set are never «low».' });
   });
 
   server.registerTool('find_part', {
     title: 'Find a part (price and stock)',
     description: 'Look up stock parts by name, part number, other codes or shelf place (spaces, dashes and letter case don\'t matter; several words must all match). ' +
-      'Each part: sell price, stock on the shelf, unit, reorder level, the last time it was sold on an invoice.' +
+      'Each part: sell price, stock on the shelf, unit, reorder level, the last time it was sold on an invoice, and its links to other parts, each with its stock: replaced_by = the new factory number of this part (the old one is not ordered any more), replaces = its old numbers, other_brands = alternatives of another brand (both still ordered). No such field = no such link is recorded in ShopFlo.' +
       (owner ? ' Owner: also cost (the app\'s cost for the part today — the average after receiving orders), margin per unit, and the cost from each supplier with its date.' : ''),
     inputSchema: { query: z.string().min(2), limit: z.number().int().min(1).max(50).default(15) },
     annotations: { title: 'Find a part', ...RO }
@@ -164,7 +167,7 @@ function register(server, opts = {}) {
     for (const j of d.jobs) { if (!D.isInvoiced(j)) continue; for (const it of j.items || []) { if (it.k !== 'part' || !it.ref) continue; const o = last.get(it.ref); if (!o || j.inv.t > o.j.inv.t) last.set(it.ref, { j, it }); } }
     const row = p => {
       const r = { name: p.name || '', number: p.num || '', other_codes: (p.codes || []).length ? p.codes : undefined, category: p.cat || '', stock: +p.stock || 0, unit: p.unit || '',
-        place: p.loc || undefined, sell_price: money(p.price), reorder_at: +p.reorder || undefined, fits: p.fits || undefined };
+        place: p.loc || undefined, sell_price: money(p.price), reorder_at: +p.reorder || undefined, fits: p.fits || undefined, ...drum(d, p), ...D.partLinks(d, p) };
       if (owner) {
         const c = +p.cost || 0; r.cost = c > 0 ? money(c) : D.NO_COST; if (c > 0 && +p.price > 0) r.margin = money(p.price - c);
         const vp = Object.entries(p.vprices || {}).map(([id, x]) => ({ supplier: (d.idx.vendors && d.idx.vendors.get(id) || {}).name || id, cost: money(x.cost), at: D.omanDate(x.t) })).sort((a, b) => String(b.at).localeCompare(String(a.at)));

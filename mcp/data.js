@@ -149,6 +149,27 @@ function jobProfit(j) {
   return { lines, sum, missing: missing.length };
 }
 
+/* ---------- parts: what to order, and links between parts — the app's own rules ----------
+   lowParts (core.js), drums (drums.js 2.45.0), new part numbers (partrepl.js 2.45.1). A part replaced by a new number keeps
+   selling what is left but is not ordered any more; «another brand» alternatives change nothing in ordering. */
+const isDrum = p => !!(p && p.bulk && +p.drumL > 0);   /* its stock = litres in the drum fitted now; p.store = full drums waiting */
+function drumDays(d, p) {   /* how many days the fitted drum lasts, by our own use */
+  let l30 = 0, l90 = 0; const t = Date.now(), c30 = t - 30 * 864e5, c90 = t - 90 * 864e5;
+  d.jobs.forEach(j => { if (!isInvoiced(j) || j.returned) return; const it = +j.inv.t || 0; if (it < c90) return;
+    (j.items || []).forEach(i => { if (i.k !== 'part' || i.ref !== p.id) return; const q = +i.q || 0; l90 += q; if (it >= c30) l30 += q; }); });
+  const rate = Math.max(l30 / 30, l90 / 90); return rate > 0 ? (+p.stock || 0) / rate : Infinity;
+}
+const set = (x, dflt) => x != null && x !== '' ? +x : dflt;
+const drumLow = (d, p) => (+p.stock || 0) <= set(p.minL, 50) || drumDays(d, p) < set(p.minDays, 7);
+const atReorder = p => (+p.reorder || 0) > 0 && (+p.stock || 0) <= (+p.reorder || 0);
+const isLow = (d, p) => isDrum(p) ? drumLow(d, p) : !p.replacedBy && atReorder(p);
+function partLinks(d, p) {
+  const of = id => d.idx.parts.get(id), show = x => ({ name: x.name || '', number: x.num || '', stock: +x.stock || 0 });
+  const newer = p.replacedBy ? of(p.replacedBy) : null, older = d.parts.filter(x => x.replacedBy === p.id);
+  const brands = [...new Set(p.alts || [])].map(of).filter(x => x && x !== newer && !older.includes(x));
+  return { replaced_by: newer ? show(newer) : undefined, replaces: older.length ? older.map(show) : undefined, other_brands: brands.length ? brands.map(show) : undefined };
+}
+
 /* ---------- Oman time (UTC+4, no daylight saving) ---------- */
 const OM = 4 * 3600e3;
 const dayStart = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) - OM; };   /* 'YYYY-MM-DD' → ms at 00:00 Oman */
@@ -163,4 +184,4 @@ const normPlate = s => String(s || '').toUpperCase().replace(/[^A-Z0-9؀-ۿ]/g, 
 const digits = s => String(s || '').replace(/\D/g, '');
 const STAGE = { estimate: 'Estimate', new: 'New', work: 'Working', ready: 'Ready', done: 'Done' };
 
-module.exports = { beginTx, txGet, txCommit, writeOf, docName, forget, db, jobTotals, jobProfit, NO_COST, isInvoiced, isCreditM, jobDue, R3, range, omanDate, omanTime, today, normPlate, digits, STAGE, OM };
+module.exports = { isDrum, drumDays, atReorder, isLow, partLinks, beginTx, txGet, txCommit, writeOf, docName, forget, db, jobTotals, jobProfit, NO_COST, isInvoiced, isCreditM, jobDue, R3, range, omanDate, omanTime, today, normPlate, digits, STAGE, OM };

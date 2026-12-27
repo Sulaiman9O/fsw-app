@@ -32,7 +32,7 @@ async function appCode() {
   return code;
 }
 
-const EXPORT = `;window.__E={get DB(){return DB},set DB(v){DB=v},S,blankDB,snapshot,jobTotals,isInvoiced,jobDue,isCreditM,issueInvoice,closeJob,logJ,audit,svcItem,newJobFor,reopenInvoice,makeReminders,partOfItem,f3,uid,now,byId,vehOf,custOf,isWalk,carName,mv,merge3,normQ,svcPrice,pkgFor,pkgPrice,pkgBuild,pkgApply,pkgExtras,oilRecipe,applyOilRecipe,isEV};`;
+const EXPORT = `;window.__E={get DB(){return DB},set DB(v){DB=v},S,blankDB,snapshot,jobTotals,isInvoiced,jobDue,isCreditM,issueInvoice,closeJob,logJ,audit,svcItem,newJobFor,reopenInvoice,makeReminders,partOfItem,f3,uid,now,byId,vehOf,custOf,isWalk,carName,mv,merge3,normQ,svcPrice,pkgFor,pkgPrice,pkgBuild,pkgApply,pkgExtras,oilRecipe,applyOilRecipe,isEV,lowParts};`;
 
 /* run fn(E, w, ctx) on a copy of the workshop; returns {ops, result, version, merge3, close} — call close() when done.
    ctx.mayDelete: record keys (e.g. "vehicles\u0001<id>") this one change is allowed to delete (merge_cars only). */
