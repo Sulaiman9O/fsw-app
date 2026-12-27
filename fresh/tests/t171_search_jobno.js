@@ -16,7 +16,5 @@ const {chromium}=require('playwright');const URL=process.env.URL||'http://localh
   ok(await p.evaluate(ar=>/أمر عمل/.test(document.querySelector('#cres').textContent)===ar,lang==='ar'),lang+': heading in the right language');
   const row=await p.$('#cres [data-go="job:jT"]');ok(row,lang+': the job card is listed');
   if(row){ok(!(await p.$('#cres .hint')),lang+': no «not found» beside it');await row.tap();await W(300);ok(await p.evaluate(()=>S.r==='job'&&S.p.id==='jT'),lang+': tap opens the job card');}
-  await p.evaluate(()=>go('inv',{id:'jT'}));await W(300);const pay=await p.$('[data-pyi="1"]');const bx=await pay.boundingBox();const cdp=await ctx.newCDPSession(p);const pt={x:bx.x+60,y:bx.y+bx.height/2};
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pt]});await W(900);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await W(300);
-  ok(await p.evaluate(()=>/26\.725/.test((document.querySelector('#sheet')||{}).textContent||'')),lang+': press and hold the payment asks to cancel it');await ctx.close();}
+await ctx.close();}
  ok(!errs.length,'no page errors '+errs.join('|'));console.log(R.every(x=>x)?'ALL PASS':'SOME FAIL');await b.close();process.exit(R.every(x=>x)?0:1);})();

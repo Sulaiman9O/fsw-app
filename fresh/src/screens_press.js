@@ -1,7 +1,12 @@
 /* ---------- LONG PRESS: hold a row for more options; select many items in a job ---------- */
 let PRESS=null;
+/* 27 Dec 2026: lifting the finger after a long press can send a click to whatever is there now — on the dark part of the
+   sheet that just opened, it closed it again («Cancel this payment?» flashed and went away). That one click is ignored. */
+function eatClick(){const D=document,off=()=>{D.removeEventListener('click',eat,true);D.removeEventListener('pointerdown',off,true);['pointerup','pointercancel'].forEach(x=>D.removeEventListener(x,up,true));};
+  const eat=e=>{e.stopImmediatePropagation();e.preventDefault();off();},up=()=>setTimeout(off,350);
+  D.addEventListener('click',eat,true);D.addEventListener('pointerdown',off,true);['pointerup','pointercancel'].forEach(x=>D.addEventListener(x,up,true));}
 function longPress(el,fn){if(el._lp)return;el._lp=1;let t=0,sx=0,sy=0,fired=false;
-  el.addEventListener('pointerdown',e=>{fired=false;sx=e.clientX;sy=e.clientY;el.classList.add('lp-hold');t=setTimeout(()=>{fired=true;el.classList.remove('lp-hold');PRESS={el,t:Date.now()};try{navigator.vibrate&&navigator.vibrate(18);}catch(_){}fn(e);},480);});
+  el.addEventListener('pointerdown',e=>{fired=false;sx=e.clientX;sy=e.clientY;el.classList.add('lp-hold');t=setTimeout(()=>{fired=true;el.classList.remove('lp-hold');PRESS={el,t:Date.now()};eatClick();try{navigator.vibrate&&navigator.vibrate(18);}catch(_){}fn(e);},480);});
   const stop=()=>{clearTimeout(t);el.classList.remove('lp-hold');};
   el.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-sx)>10||Math.abs(e.clientY-sy)>10)stop();});
   ['pointerup','pointerleave','pointercancel'].forEach(x=>el.addEventListener(x,stop));
