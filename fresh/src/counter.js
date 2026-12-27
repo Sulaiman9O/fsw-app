@@ -7,6 +7,12 @@ function newJobFor(v,km){const j={id:uid('j'),no:DB.ws.nextJob++,dev:(typeof syn
   const kn=num(km),last=+v.km||0;let carKm=kn>last;if(carKm&&last&&(kn>last*3||kn-last>150000)&&!confirm(T_('That is much more than the last km')+' ('+kmf(last)+'). '+T_('Save anyway?')))carKm=false;
   if(carKm)v.km=kn;else if(kn>last)j.km=kn;DB.jobs.push(j);S.freshJ=j.id;return j;}
 const openJobOf=v=>DB.jobs.filter(j=>j.veh===v.id&&!isInvoiced(j)&&j.stage!=='done'&&j.stage!=='estimate').sort((a,b)=>b.t-a.t)[0]||null;
+/* 26 Dec 2026 (Subaru #1279/#1280): «Same as last visit» and «Oil change» opened a second card while the first was still open, with no question;
+   the spare card was closed the next day as if the car had not paid. Every way to open a card now asks, like «New car in». */
+function openJobAsk(v,goNew){const o=v&&openJobOf(v);if(!o){goNew();return;}
+  openSheet(`<h3>${T_('This car already has an open job card')}</h3><p class="hint"><bdi dir="ltr">#${o.no}</bdi> · ${(o.items||[]).length} ${T_('items')} · ${f3(jobTotals(o).total)} · ${fmtD(o.t)}</p>
+   <button class="btn" id="ojo">🔧 ${T_('Open job')} <bdi dir="ltr">#${o.no}</bdi></button><button class="btn ghost" id="ojn">＋ ${T_('Open a new job card anyway')}</button>`,el=>{
+   el.querySelector('#ojo').onclick=()=>{closeSheet();go('job',{id:o.id});};el.querySelector('#ojn').onclick=()=>{closeSheet();goNew();};});}
 /* a price preview without touching the real jobs */
 function ctrPreview(v,fill){const t={id:'_ctr',veh:v.id,cust:v.cust,items:[],log:[],pays:[],disc:0};try{fill(t);}catch(e){return null;}return (t.items||[]).length?t:null;}
 function ctrFind(q){const n=lc(q).replace(/\s/g,'');if(n.length<2)return [];const dig=/^[\s+\d()-]+$/.test(q)?phoneKey(q):q.replace(/\D/g,'');/* +968 9… or 00968… finds 9… */
@@ -42,21 +48,23 @@ SCREENS.counter=m=>{const C=S.ctr||(S.ctr={q:'',vid:null,km:''});if(S.p&&S.p.vid
   const c=byId('customers',v.cust)||{};const oj=openJobOf(v);const lv=DB.jobs.filter(j=>j.veh===v.id&&(j.items||[]).length).sort((a,b)=>b.t-a.t)[0];
   const rep=lv&&ctrPreview(v,t=>repeatVisit(t,lv));const oil=!isEV(v)&&ctrPreview(v,t=>applyOilRecipe(t,(DB.ws.rxMode)||'usual'));
   const oilR=oil&&oilRecipe(v,(DB.ws.rxMode)||'usual');const guess=oilR&&oilR.qsrc&&oilR.qsrc.guess;
-  const sum=t=>t.items.map(i=>i.d.replace(/\s+F\/S.*$/i,'').slice(0,34)).join(' + ');
+  /* 27 Dec 2026 (Sulaiman: simpler, fewer buttons): a car with an open card shows that card only, not two more ways to open another;
+     and the buttons say the oil, the litres and last time's price in full, so nobody opens a card just to look */
+  const sum=t=>t.items.map(i=>{const q=+i.q||1,n=esc(i.d.replace(/\s+F\/S.*$/i,''));return '<span class="ln"><bdi>'+n+'</bdi>'+(i.u==='L'?' · <bdi>'+q+' L</bdi>':q!==1?' · <bdi>× '+q+'</bdi>':'')+'</span>';}).join('');
   m.innerHTML=head('Counter',`<button class="lnk" id="cchg">${T_('Change')}</button>`)+`
    <div class="card ctrcar"><div class="h">${typeof vehThumb==='function'?vehThumb(v,'big'):''}<b>${esc(carName(v)||T_('Car'))}</b>${v.plate?`<span class="pl"><bdi>${esc(v.plate)}</bdi></span>`:''}</div>
     <span class="sub">${v.engine?'⚙️ '+esc(effEng(v)||v.engine)+' · ':''}${esc(isWalk(c)?T_('Walk-in'):c.name||'')}${c.phone?' · <bdi dir="ltr">'+esc(c.phone)+'</bdi>':''}${v.km?' · '+T_('last km')+' <bdi>'+kmU(v.km,v)+'</bdi>':''}</span>
     <label class="field-l">${T_('Km now (optional)')}<input class="field" id="ckm" inputmode="numeric" value="${esc(C.km)}" placeholder="${v.km?kmf(v.km):''}"></label></div>
    ${debtNote(v.cust)}
    ${!oj&&estOf(v)?(e=>`<button class="ctra main" id="cest"><span class="ic">📋</span><div><b>${T_('Estimate')} #${e.no} · ${T_('customer agreed?')}</b><small>${(e.items||[]).length} ${T_('items')} · ${f3(jobTotals(e).total)} · ${T_('tap to turn it into the job card')}</small></div><em>›</em></button>`)(estOf(v)):''}
-   ${oj?`<button class="ctra main" id="coj"><span class="ic">🔧</span><div><b>${T_('Open job')} #${oj.no}</b><small>${(oj.items||[]).length} ${T_('items')} · ${f3(jobTotals(oj).total)}</small></div><em>›</em></button>`:''}
-   ${rep?`<button class="ctra${oj?'':' main'}" id="crep"><span class="ic">🔁</span><div><b>${T_('Same as last visit')}</b><small>${fmtDs(lv.t)} · ${esc(sum(rep))}</small></div><em>${f3(jobTotals(rep).total)}</em></button>`:''}
-   ${oil?`<button class="ctra${oj||rep?'':' main'}" id="coil"><span class="ic">🛢</span><div><b>${T_('Oil change')}</b><small>${esc(sum(oil))}</small>${guess?`<small class="gw">⚠️ ${T_('Litres are a guess, check them')}</small>`:''}</div><em>${f3(jobTotals(oil).total)}</em></button>`:''}
+   ${oj?`<button class="ctra main" id="coj"><span class="ic">🔧</span><div><b>${T_('Open job')} #${oj.no}</b><small class="full">${(oj.items||[]).length?sum(oj):T_('No items yet')}</small></div><em>${f3(jobTotals(oj).total)}</em></button>`:''}
+   ${rep&&!oj?`<button class="ctra main" id="crep"><span class="ic">🔁</span><div><b>${T_('Same as last visit')}</b><small class="full">${sum(rep)}</small><small class="full">${fmtDs(lv.t)} · ${T_('last time')} <bdi>${f3(jobTotals(lv).total)}</bdi></small></div><em>${f3(jobTotals(rep).total)}</em></button>`:''}
+   ${oil&&!oj?`<button class="ctra${rep?'':' main'}" id="coil"><span class="ic">🛢</span><div><b>${T_('Oil change')}</b><small class="full">${sum(oil)}</small>${guess?`<small class="gw">⚠️ ${T_('Litres are a guess, check them')}</small>`:''}</div><em>${f3(jobTotals(oil).total)}</em></button>`:''}
    <div class="two"><button class="btn ghost" id="cadd">＋ ${T_('Other work')}</button><button class="btn ghost" id="cqp">💬 ${T_('Other brands')}</button></div>
    <div class="two">${v.cust?`<button class="btn ghost" id="chist">📋 ${T_('History')}</button>`:'<span></span>'}${c.phone?`<button class="btn ghost" id="cwa">WhatsApp</button>`:'<span></span>'}</div>`;
   $('#cchg').onclick=()=>{C.vid=null;C.q='';render();};
   const km=$('#ckm');km.oninput=()=>{C.km=km.value;};
-  const start=fill=>estGuard(v,()=>{const j=newJobFor(v,C.km);if(fill)fill(j);save();C.km='';go('job',{id:j.id});S.hist=(S.hist||[]).filter(h=>h.r!=='counter');});
+  const start=fill=>openJobAsk(v,()=>estGuard(v,()=>{const j=newJobFor(v,C.km);if(fill)fill(j);save();C.km='';go('job',{id:j.id});S.hist=(S.hist||[]).filter(h=>h.r!=='counter');}));
   const ce=$('#cest');if(ce)ce.onclick=()=>{const e=estOf(v);if(!e)return;const x=num(C.km);if(x>0){e.km=x;if(x>(+v.km||0))v.km=x;}C.km='';estAgree(e,v);};
   const o1=$('#coj');if(o1)o1.onclick=()=>{const x=num(C.km);if(x>0){oj.km=x;if(x>(+v.km||0))v.km=x;save();}C.km='';go('job',{id:oj.id});};
   const r1=$('#crep');if(r1)r1.onclick=()=>start(j=>{repeatVisit(j,lv);});
@@ -105,3 +113,4 @@ function payNow(j){const T=jobTotals(j);if(!(j.items||[]).length){toast('Add ser
 /* customer page: tap a car = its counter card; Edit stays as a link */
 (function(){const CD=SCREENS.custd;SCREENS.custd=m=>{CD(m);m.querySelectorAll('[data-ve]').forEach(b=>{const id=b.dataset.ve;const v=b.querySelector('.v');if(v)v.outerHTML=`<span class="v"><i class="lnk" data-vedit="${id}">${T_('Edit')}</i> <i class="ctrgo">${T_('Car in')} ›</i></span>`;
     b.onclick=e=>{if(e.target.closest('[data-vedit]')){const c=byId('customers',S.p.id);vehSheet(c,byId('vehicles',id));return;}go('counter',{vid:id});};});};})();
+Object.assign(AR_DICT,{'last time':'المرة الماضية','No items yet':'لا توجد بنود بعد'});

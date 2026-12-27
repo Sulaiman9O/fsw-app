@@ -446,6 +446,8 @@ i.dot{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align
 .ctra b{display:block;font-size:1.05rem}
 .ctra small{display:block;color:var(--muted);font-size:.8rem;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ctra small.gw{color:inherit;white-space:normal;background:hsl(42 95% 55% / .2);border-radius:8px;padding:2px 6px;display:inline-block}
+/* the whole text, so the oil and the litres can be read without opening a card */
+.ctra small.full{white-space:normal;line-height:1.45}.ctra small .ln{display:block}.ctra small .ln bdi+bdi{white-space:nowrap}
 .ctra em{font-style:normal;font-weight:800;font-size:1.15rem;font-variant-numeric:tabular-nums}
 .ctra.main{background:hsl(214 85% 52%);border-color:hsl(214 85% 52%);color:hsl(0 0% 100%)}
 .ctra.main small{color:hsl(0 0% 100% / .85)}
