@@ -5,8 +5,8 @@ const [file, port = 9099] = process.argv.slice(2);
 const d = JSON.parse(fs.readFileSync(file, 'utf8'));
 const docs = new Map();   /* name tail "rec/<id>" or "kv/<id>" → {k,v,del,t,d} */
 const enc = k => encodeURIComponent(k).replace(/\./g, '%2E');
-for (const c of ['jobs', 'customers', 'vehicles', 'parts', 'reminders', 'expenses', 'services', 'vendors']) (d[c] || []).forEach(x => docs.set('rec/' + enc(c + '\u0001' + x.id), { k: c + '\u0001' + x.id, v: JSON.stringify(x) }));
 const RECL=['customers','vehicles','jobs','parts','vendors','pos','reminders','expenses','closes','counts','users','services','canned','insp','moves','audit','outPaid','mlists','scats','brandImg','pkgs','photos','bugs','msglog','arc'];
+for (const c of RECL) (d[c] || []).forEach((x, i) => { const id = x.id || x._k || (x._k = 'k' + i); docs.set('rec/' + enc(c + '\u0001' + id), { k: c + '\u0001' + id, v: JSON.stringify(x) }); });
 for (const [k, v] of Object.entries(d)) if (!RECL.includes(k)) docs.set('kv/' + enc(k), { k, v: JSON.stringify(v) });
 const field = x => { const f = { k: { stringValue: x.k } }; if (x.del) f.del = { booleanValue: true }; else f.v = { stringValue: x.v }; if (x.d) f.d = { stringValue: x.d }; return f; };
 let txN = 0; const txs = new Map(); let commits = 0;

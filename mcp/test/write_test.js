@@ -15,7 +15,7 @@ const dump=async()=>(await fetch(FS+'/__dump')).json();
 (async()=>{
  const OW=await login(process.env.PW1),RD=await login(process.env.PW2);ok(OW&&RD,'owner and read-only both signed in');
  const lo=(await rpc(OW,'tools/list',{})).result.tools.map(t=>t.name),lr=(await rpc(RD,'tools/list',{})).result.tools.map(t=>t.name);
- ok(lo.length===12&&lo.includes('close_and_pay'),'owner sees 12 tools ('+lo.slice(9).join(', ')+')');ok(lr.length===9&&!lr.some(n=>/open_job|edit_job|close_and_pay/.test(n)),'read-only sees 9 reading tools only');
+ ok(lo.length===15&&lo.includes('close_and_pay')&&lo.includes('move_car')&&lo.includes('merge_cars'),'owner sees 15 tools ('+lo.slice(10).join(', ')+')');ok(lr.length===10&&!lr.some(n=>/open_job|edit_job|close_and_pay|move_car|merge_cars/.test(n)),'read-only sees 10 reading tools only');
  const rw=await call(RD,'close_and_pay',{jobs:[{job_no:1214,method:'Cash'}]});ok(rw.RPCERR||rw.isError||/not found/i.test(rw.TEXT||''),'read-only calling close_and_pay is refused ('+(rw.RPCERR||rw.TEXT||'').slice(0,60)+')');
  let D0=await dump();const c0=D0.commits;
  /* close two jobs: one with parts */
