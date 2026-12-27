@@ -59,7 +59,7 @@ const jobTot=j=>r3((j.items||[]).reduce((a,i)=>a+(+i.q)*(+i.p),0)-(+j.disc||0));
     /* pay: same day in full → Invoice & pay (Cash); else invoice now, pay later */
     const paid=jobPaid(j);const pt=(j.pays||[]).length?Math.min(...j.pays.map(x=>x.t)):j.t;
     await p.click('#jpay');await W(80);
-    if(paid>=exp-0.0005&&dayK(pt)===dayK(j.t)){await p.click('#sheet [data-pm="Cash"]');}else{await p.click('#pmlater');}
+    if(paid>=exp-0.0005&&dayK(pt)===dayK(j.t)){await p.click('#sheet [data-pm="Cash"]');}else{await p.click('#pmlater');await p.click('#plok');}
     await W(120);const st=await p.evaluate(id=>{const x=byId('jobs',id);return {inv:!!x.inv,stage:x.stage,due:jobTotals(x).due,r:S.r};},jid);
     if(!st.inv)iss(j,'no invoice made');
     n++;if(n%25===0)console.log(n,'jobs',Math.round((Date.now()-t00)/1000)+'s','issues',issues.length,'errors',errs.length);}

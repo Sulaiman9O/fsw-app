@@ -10,7 +10,7 @@ const {chromium}=require('playwright');const URL=process.env.URL||'http://localh
    DB.customers.push({id:'cT',name:'Test Owner',phone:'90001111',t:y});DB.vehicles.push({id:'vT',cust:'cT',make:'Toyota',model:'Sequoia',year:'2023',plate:'777 T',km:5});
    DB.jobs.push({id:'jT',no:1295,cust:'cT',veh:'vT',km:5,stage:'done',items:[{k:'labour',d:'Oil change',q:1,p:26.7}],disc:0,t:y,by:'S',log:[],inv:{no:1242,t:y},pays:[{m:'Card',amt:26.7,t:y,by:'S'},{m:'Card',amt:26.725,t:y+3e5,by:'S'}]});save();S.user=DB.users[0];go('inv',{id:'jT'});},lang);await W(500);
   const cdp=await ctx.newCDPSession(p);
-  for(const block of ['center','end']){const pay=p.locator('[data-pyi="1"]');await pay.evaluate((e,b)=>e.scrollIntoView({block:b}),block);await W(300);if(process.env.SHOT&&block==='center')await p.screenshot({path:process.env.SHOT+'/pay-'+lang+'.png'});
+  for(const block of ['center','end']){const pay=p.locator('[data-pyi="1"]');await pay.evaluate((e,b)=>{e.scrollIntoView({block:b});if(b==='end')scrollBy(0,120);/* above the bottom bar */},block);await W(300);if(process.env.SHOT&&block==='center')await p.screenshot({path:process.env.SHOT+'/pay-'+lang+'.png'});
    const bb=await pay.boundingBox();await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:bb.x+80,y:bb.y+bb.height/2}]});await W(900);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await W(500);
    ok(await p.evaluate(()=>/26\.725/.test((document.querySelector('#sheet')||{}).textContent||'')),lang+'/'+block+': the question stays open after the finger is lifted');
    if(process.env.SHOT&&block==='center')await p.screenshot({path:process.env.SHOT+'/confirm-'+lang+'.png'});
