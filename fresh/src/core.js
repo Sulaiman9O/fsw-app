@@ -21,7 +21,8 @@ const dayH12=t=>{const n=tOk(t);if(n==null)return '';const ar=typeof langPref===
 const ago=t=>{const d=Math.floor((now()-t)/864e5);return d<=0?'today':d===1?'1 day':d+' days';};
 /* numbers typed with an Arabic keyboard: ٠-٩ / ۰-۹ digits and ٫ decimal point */
 const isCreditM=m=>/^(credit|on credit|آجل|اجل|دين)$/i.test(String(m||'').trim());
-const num=v=>{const s=String(v==null?'':v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g,'.').replace(/[٬,]/g,'');const n=parseFloat(s.replace(/[^\d.\-]/g,''));return isNaN(n)?0:n;};
+const digEn=v=>String(v==null?'':v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+const num=v=>{const s=digEn(v).replace(/٫/g,'.').replace(/[٬,]/g,'');const n=parseFloat(s.replace(/[^\d.\-]/g,''));return isNaN(n)?0:n;};
 const waNum=t=>{let d=(t||'').replace(/\D/g,'');if(d.length===8)d='968'+d;return d;};
 async function hashPin(pin){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ws:'+pin));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}catch(e){return 'p:'+pin;}}
 let tt;function toast(s){let t=$('#toast');if(!t){t=document.createElement('div');t.className='toast';t.id='toast';t.hidden=true;document.body.appendChild(t);}t.textContent=s;const was=t.hidden;t.hidden=false;if(was&&window.motionOn&&motionOn())gsap.fromTo(t,{y:20,opacity:0},{y:0,opacity:1,duration:.25,ease:'power2.out',clearProps:'transform,opacity'});clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2400);}
