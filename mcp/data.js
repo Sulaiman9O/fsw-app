@@ -10,7 +10,7 @@ const WS = process.env.SHOPFLO_WS || '1PZCbieWzOMy7J6CPNKNBmOfAHb2';
 const ROOT = process.env.FIRESTORE_ROOT || 'https://firestore.googleapis.com/v1';   /* tests point this at a fake Firestore */
 const DBNAME = `projects/${PROJECT}/databases/(default)`;
 const BASE = `${ROOT}/${DBNAME}/documents`;
-const LISTS = ['jobs', 'customers', 'vehicles', 'parts', 'reminders', 'expenses', 'services', 'vendors', 'pkgs', 'canned', 'insp'];
+const LISTS = ['jobs', 'customers', 'vehicles', 'parts', 'reminders', 'expenses', 'services', 'vendors', 'pkgs', 'canned', 'insp', 'pos', 'scats', 'mlists'];
 
 /* ---------- who reads: Cloud Run's own service account (read-only role) — no key file anywhere ---------- */
 let tokenFn;
@@ -75,7 +75,7 @@ function writeOf(coll, key, v, dev) {
   if (v == null) fields.del = { booleanValue: true }; else fields.v = { stringValue: v };
   return { update: { name: docName(coll, key), fields }, updateTransforms: [{ fieldPath: 't', setToServerValue: 'REQUEST_TIME' }] };
 }
-const forget = () => { DB = null; loadedAt = 0; };
+const forget = () => { DB = null; loadedAt = 0; extra.clear(); };
 
 let DB = null, loadedAt = 0, loading = null;
 const TTL = (+process.env.CACHE_SECONDS || 60) * 1000;
@@ -94,6 +94,15 @@ async function db() {
   })().finally(() => { loading = null; });
   await loading;
   return DB;
+}
+
+/* long lists nobody needs on every call (stock moves, activity log, messages, old archive …): read only when asked, kept as long as the rest */
+const extra = new Map();
+async function list(name) {
+  if (LISTS.includes(name)) return (await db())[name];
+  const e = extra.get(name); if (e && Date.now() - e.at < TTL) return e.p;
+  const p = readList(name); extra.set(name, { at: Date.now(), p }); p.catch(() => extra.delete(name));
+  return p;
 }
 
 /* ---------- money: the app's own rules ---------- */
@@ -184,4 +193,4 @@ const normPlate = s => String(s || '').toUpperCase().replace(/[^A-Z0-9؀-ۿ]/g, 
 const digits = s => String(s || '').replace(/\D/g, '');
 const STAGE = { estimate: 'Estimate', new: 'New', work: 'Working', ready: 'Ready', done: 'Done' };
 
-module.exports = { isDrum, drumDays, atReorder, isLow, partLinks, beginTx, txGet, txCommit, writeOf, docName, forget, db, jobTotals, jobProfit, NO_COST, isInvoiced, isCreditM, jobDue, R3, range, omanDate, omanTime, today, normPlate, digits, STAGE, OM };
+module.exports = { isDrum, drumDays, atReorder, isLow, partLinks, beginTx, txGet, txCommit, writeOf, docName, forget, db, list, jobTotals, jobProfit, NO_COST, isInvoiced, isCreditM, jobDue, R3, range, omanDate, omanTime, today, normPlate, digits, STAGE, OM };

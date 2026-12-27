@@ -1,4 +1,4 @@
-/* The connector's tools — all read-only. Each returns short JSON text that Claude can read and summarise. */
+/* The connector's reading tools (the rest of ShopFlo is in records.js). Each returns short JSON text that Claude can read and summarise. */
 const { z } = require('zod');
 const D = require('./data');
 
@@ -192,5 +192,6 @@ function register(server, opts = {}) {
     return out({ count: rs.length, reminders: rs.map(r => { const v = d.idx.vehicles.get(r.veh) || {}, c = d.idx.customers.get(r.cust) || {};
       return { what: name(r), due: D.omanDate(r.due), due_km: r.dueKm || null, overdue: r.due < t || undefined, car: [v.make, v.model, v.year].filter(Boolean).join(' '), plate: v.plate || '', customer: c.name || '', phone: c.phone || '' }; }) });
   });
+  if (owner) require('./records').register(server);   /* costs, expenses, activity log: owner only */
 }
 module.exports = { register };

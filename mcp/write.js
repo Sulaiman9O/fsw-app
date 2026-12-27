@@ -4,13 +4,14 @@
      2. with that token and the SAME arguments → written in one Firestore transaction.
    If the job changed in the meantime (someone on the tablet), the new result is compared with the preview; if it
    differs, nothing is written and a new preview is returned. Nothing is ever deleted (except old service reminders
-   the app replaces itself), and stock is never edited by hand: it only moves the way the app moves it when a job is
-   closed or a closed job is changed. Every change is written in the job history as «… · Claude».
+   the app replaces itself). Here stock only moves the way the app moves it when a job is closed or a closed job is
+   changed; a shelf count or a purchase is in manage.js. Every change is written in the job history as «… · Claude».
    move_car / merge_cars fix records: a car under the wrong customer, or the same car entered twice. */
 const { z } = require('zod');
 const crypto = require('crypto');
 const D = require('./data');
 const eng = require('./engine');
+const V = require('./view');
 
 const SECRET = process.env.TOKEN_SECRET || 'dev-secret-dev-secret-dev-secret-dev';
 const hash = o => crypto.createHash('sha256').update(JSON.stringify(o)).digest('base64url').slice(0, 22);
@@ -23,7 +24,7 @@ function unsignPv(t) {
 class Say extends Error { constructor(msg, extra) { super(msg); this.extra = extra; } }
 const out = o => ({ content: [{ type: 'text', text: JSON.stringify(o, null, 1) }] });
 const f3 = x => Math.round((+x || 0) * 1000) / 1000;
-const LISTS = ['jobs', 'customers', 'vehicles', 'parts', 'services', 'reminders', 'pkgs', 'canned', 'insp'];
+const LISTS = ['jobs', 'customers', 'vehicles', 'parts', 'services', 'reminders', 'pkgs', 'canned', 'insp', 'vendors', 'expenses', 'pos', 'scats', 'mlists'];
 async function snapshotData(fresh) { if (fresh) D.forget(); const d = await D.db(); const o = Object.assign({}, d.kv); for (const k of LISTS) o[k] = d[k]; o.ws = d.ws; return o; }
 
 /* ---------- helpers inside the app ---------- */
@@ -170,7 +171,7 @@ function applyEdits(E, j, a) {
 function jobView(E, j) { const T = E.jobTotals(j); return { job_no: j.no, car: carTxt(E, j), customer: custTxt(E, j), stage: STG[j.stage] || j.stage, invoice_no: E.isInvoiced(j) ? j.inv.no : null,
   lines: linesOf(E, j), discount: T.disc, total: T.total, paid: T.paid, due: E.jobDue(j) || (E.isInvoiced(j) ? 0 : undefined) }; }
 /* what must stay the same between preview and saving: everything except numbers the app hands out at saving time */
-const core = v => { const c = JSON.parse(JSON.stringify(v)); const isNew = c.action === 'open job'; const strip = o => { if (o && typeof o === 'object') { delete o.invoice_no; delete o.job_no_new; if (isNew) delete o.job_no; Object.values(o).forEach(strip); } }; strip(c); return c; };
+const core = v => { const c = JSON.parse(JSON.stringify(v)); const isNew = c.action === 'open job'; const strip = o => { if (o && typeof o === 'object') { delete o.invoice_no; delete o.job_no_new; delete o.order_no_new; if (isNew) delete o.job_no; Object.values(o).forEach(strip); } }; strip(c); return c; };
 function stockLines(E, ops) {   /* which parts the app takes out / puts back, from the records it changed */
   return ops.filter(o => o.k.startsWith('parts\u0001') && o.v && o.was).map(o => { const a = JSON.parse(o.was), b = JSON.parse(o.v); return { part: b.name, change: f3((+b.stock || 0) - (+a.stock || 0)), stock_after: f3(b.stock) }; }).filter(x => x.change);
 }
@@ -208,13 +209,21 @@ function findCar(E, { id, plate, cust, what }) {
 const jobRowW = (E, j) => { const T = E.jobTotals(j); return { job_no: j.no, date: new Date((+j.t || 0) + 4 * 3600e3).toISOString().slice(0, 10), stage: STG[j.stage] || j.stage, invoice_no: E.isInvoiced(j) ? j.inv.no : null, total: T.total, due: E.jobDue(j) || undefined }; };
 const normMake = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+/* everything that will be written, read from the change itself and not from what the tool meant to do (used by manage.js) */
+function summary(r, data) {
+  const { _diff, ...res } = r.result; const sum = { ...res, stock: stockLines(null, r.ops) };
+  if (_diff) Object.assign(sum, V.diff(data, r.ops));
+  return sum;
+}
+
 /* ---------- preview → confirm → one transaction ---------- */
+const canon = v => { if (v == null) return null; try { return JSON.stringify(JSON.parse(v)); } catch (e) { return v; } };
 async function act(tool, args, plan) {
   const { confirm_token, ...a } = args; const ah = hash([tool, a]);
   if (!confirm_token) {
     const data = await snapshotData(false);
     const r = await eng.run(data, (E, w, ctx) => plan(E, a, ctx)).catch(e => { throw e; }); r.close();
-    const sum = { ...r.result, stock: stockLines(null, r.ops) };
+    const sum = summary(r, data);
     const token = signPv({ tool, ah, sh: hash(core(sum)), exp: Date.now() + 15 * 60e3 });
     return out({ preview: true, NOTHING_CHANGED_YET: 'Show this to the owner. Only if he says yes, call the same tool again with the same arguments plus confirm_token.', ...sum, confirm_token: token });
   }
@@ -224,9 +233,9 @@ async function act(tool, args, plan) {
     const data = await snapshotData(true);
     const r = await eng.run(data, (E, w, ctx) => plan(E, a, ctx));
     try {
-      const sum = { ...r.result, stock: stockLines(null, r.ops) };
+      const sum = summary(r, data);
       if (hash(core(sum)) !== pv.sh) { const token = signPv({ tool, ah, sh: hash(core(sum)), exp: Date.now() + 15 * 60e3 });
-        return out({ preview: true, CHANGED: 'The job changed since the preview (someone edited it on the tablet). Nothing was written. Show the new preview and ask again.', ...sum, confirm_token: token }); }
+        return out({ preview: true, CHANGED: 'The data changed since the preview (someone edited it on the tablet). Nothing was written. Show the new preview and ask again.', ...sum, confirm_token: token }); }
       const tx = await D.beginTx();
       const names = r.ops.map(o => D.docName(o.coll, o.k));
       const online = await D.txGet(names, tx);
@@ -234,9 +243,8 @@ async function act(tool, args, plan) {
       for (const o of r.ops) {
         const x = online[D.docName(o.coll, o.k)], sv = x && !x.del ? x.v : null;
         if (o.coll === 'kv') {   /* job/invoice counters must not have moved since we read them */
-          const W = JSON.parse(o.was), S2 = sv ? JSON.parse(sv) : {}; if (+S2.nextInv !== +W.nextInv || +S2.nextJob !== +W.nextJob) { moved = true; break; }
-        } else if (o.k.startsWith('jobs\u0001') && (sv || null) !== (o.was || null)) { moved = true; break; }
-        else if (o.v == null && !o.k.startsWith('reminders\u0001') && (sv || null) !== (o.was || null)) { moved = true; break; }   /* a record to delete must be exactly as previewed */
+          const W = JSON.parse(o.was), S2 = sv ? JSON.parse(sv) : {}; if (['nextInv', 'nextJob', 'nextPo'].some(k => (+S2[k] || 0) !== (+W[k] || 0))) { moved = true; break; }
+        } else if (canon(sv) !== canon(o.was)) { moved = true; break; }   /* any record changed on a tablet since we read it: read again, compute again */
         let v;
         if (o.v == null) v = null;
         else if (sv == null) { if (x && x.del && o.was != null) continue; v = o.v; }
@@ -254,7 +262,7 @@ async function act(tool, args, plan) {
 }
 const wrap = (tool, plan) => async args => {
   try { return await act(tool, args, plan); }
-  catch (e) { if (e instanceof Say) return out({ done: false, problem: e.message, ...(e.extra || {}) }); console.error(e); return { isError: true, content: [{ type: 'text', text: 'Error: ' + e.message }] }; }
+  catch (e) { if (e instanceof Say || e instanceof eng.AppSays) return out({ done: false, problem: e.message, ...(e.extra || {}) }); console.error(e); return { isError: true, content: [{ type: 'text', text: 'Error: ' + e.message }] }; }
 };
 const W = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const TOKEN = z.string().optional().describe('Leave out the first time (you get a preview). After the owner approves the preview, call again with the same arguments plus this token.');
@@ -406,5 +414,6 @@ function register(server) {
     return { action: 'merge cars', removed_duplicate: before, kept_car: { ...carRow(E, keep), before: kept0 }, customer_after: to.name || '',
       job_cards_moved: moved, reminders_moved: rem, duplicate_reminders_removed: drop.size || undefined, details_filled_from_duplicate: filled.length ? filled : undefined };
   }));
+  require('./manage').register(server);
 }
-module.exports = { register };
+module.exports = { register, wrap, Say, W, TOKEN, findCust, findCar, carRow, custRow, f3, nPlate, nDig };
